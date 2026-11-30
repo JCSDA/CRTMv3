@@ -282,8 +282,11 @@ CONTAINS
         ! but we are working with height/thickness independent quantities
         ! so that
         !   tau = be
-        ! This is why the optical depth is used in the denominator to
-        ! compute the single scatter albedo in the Layer_loop below.
+        ! The single-scattering albedo is NOT formed here. This routine only
+        ! accumulates tau and the scattering optical depth bs (stored in
+        ! AScat%Single_Scatter_Albedo, see below); the albedo w = bs/tau is
+        ! formed later by CRTM_AtmOptics_Combine (full model) or by
+        ! Layer_SSA in CRTM_AOD_Module (AOD functions).
         AScat%Optical_Depth(ka) = AScat%Optical_Depth(ka) + &
                                   (ASV%ke(ka,n)*Atm%Aerosol(n)%Concentration(ka))
 
@@ -304,6 +307,10 @@ CONTAINS
         !  qliu
         bs = Atm%Aerosol(n)%Concentration(ka) * ASV%ke(ka,n) * ASV%w(ka,n)
         ASV%Total_bs(ka) = ASV%Total_bs(ka) + bs
+        ! NOTE: Despite its name, AScat%Single_Scatter_Albedo accumulates the
+        !       scattering optical depth bs = SUM(rho*ke*w) here, not the
+        !       albedo. It is normalised by tau downstream (CRTM_AtmOptics_Combine
+        !       or Layer_SSA in CRTM_AOD_Module).
         AScat%Single_Scatter_Albedo(ka) = AScat%Single_Scatter_Albedo(ka) + bs
         AScat%Asymmetry_Factor(ka) = AScat%Asymmetry_Factor(ka) + (ASV%g(ka,n) * bs)
         AScat%Backscat_Coefficient(ka) = AScat%Backscat_Coefficient(ka) + &
@@ -517,6 +524,8 @@ CONTAINS
           bs_TL = (Atm_TL%Aerosol(n)%Concentration(ka) * ASV%ke(ka,n) * ASV%w(ka,n) ) + &
                    (Atm%Aerosol(n)%Concentration(ka) * ke_TL * ASV%w(ka,n) ) + &
                    (Atm%Aerosol(n)%Concentration(ka) * ASV%ke(ka,n) * w_TL )
+          ! NOTE: TL of the scattering optical depth bs, not of the albedo
+          !       (see the FWD routine).
           AScat_TL%Single_Scatter_Albedo(ka) = AScat_TL%Single_Scatter_Albedo(ka) + bs_TL
           AScat_TL%Asymmetry_Factor(ka) = AScat_TL%Asymmetry_Factor(ka) + &
                                           (g_TL * bs) + (ASV%g(ka,n) * bs_TL)
@@ -725,6 +734,11 @@ CONTAINS
           ! NOTE: bs_AD is not reinitialized after this
           !       point since it is reinitialized at the
           !       start of the Aerosol_Layer_loop
+          ! NOTE: On input AScat_AD%Single_Scatter_Albedo is the adjoint of the
+          !       scattering optical depth bs (see the FWD routine), NOT of the
+          !       albedo w = bs/tau. Callers must apply the adjoint of the
+          !       normalisation first: CRTM_AtmOptics_Combine_AD (full model)
+          !       or Layer_SSA_AD (CRTM_AOD_Module).
           bs_AD = bs_AD + AScat_AD%Single_Scatter_Albedo(ka)
           w_AD  = w_AD  + (Atm%Aerosol(n)%Concentration(ka) * ASV%ke(ka,n)* bs_AD )
 

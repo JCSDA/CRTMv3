@@ -11,6 +11,10 @@
 !       Modified by     Yingtao Ma, 2020/6/11
 !                       yingtao.ma@noaa.gov
 !                       Implemented CMAQ aerosol
+!       Modified by     Cheng Dang, 17-Nov-2026
+!                       dangch@ucar.edu
+!                       Added layer aerosol single-scattering albedo
+!                       output (FWD/TL/AD/K)
 
 MODULE CRTM_AOD_Module
 
@@ -18,8 +22,10 @@ MODULE CRTM_AOD_Module
   ! ------------
   ! Module usage
   ! ------------
+  USE Type_Kinds,               ONLY: fp
   USE Message_Handler,          ONLY: SUCCESS, FAILURE, Display_Message
   USE CRTM_Parameters,          ONLY: ZERO, &
+                                      BS_THRESHOLD, &
                                       MAX_N_PHASE_ELEMENTS, &
                                       MAX_N_LEGENDRE_TERMS
   USE CRTM_Atmosphere_Define,   ONLY: CRTM_Atmosphere_type, &
@@ -82,7 +88,8 @@ CONTAINS
 !       CRTM_AOD
 !
 ! PURPOSE:
-!       Function that calculates layer total optical depth profile at nadir.
+!       Function that calculates layer total optical depth and single-
+!       scattering albedo profiles at nadir.
 !
 ! CALLING SEQUENCE:
 !       Error_Status = CRTM_AOD( Atmosphere       , &
@@ -343,6 +350,13 @@ CONTAINS
 
           ! Save the nadir optical depth
           RTSolution(ln,m)%Layer_Optical_Depth(1:Atmosphere(m)%n_Layers) = AtmOptics%Optical_Depth
+
+          ! Save the layer single-scattering albedo
+          ! NOTE: AtmOptics%Single_Scatter_Albedo holds the scattering optical
+          !       depth bs here (CRTM_AtmOptics_Combine is not called in the
+          !       AOD path), so the albedo is formed as bs/tau by Layer_SSA.
+          RTSolution(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers) = &
+            Layer_SSA( AtmOptics%Optical_Depth, AtmOptics%Single_Scatter_Albedo )
 
           ! Save the Backscat_Coefficient, only non-zero for GOCART-GEOS5
           ! CD: double check if should be divided by 2PI
@@ -676,6 +690,15 @@ CONTAINS
           RTSolution(ln,m)%Layer_Optical_Depth(1:Atmosphere(m)%n_Layers) = AtmOptics%Optical_Depth
           RTSolution_TL(ln,m)%Layer_Optical_Depth(1:Atmosphere(m)%n_Layers) = AtmOptics_TL%Optical_Depth
 
+          ! Save the layer single-scattering albedos
+          ! NOTE: AtmOptics(_TL)%Single_Scatter_Albedo hold bs and bs_TL here,
+          !       not the albedo; Layer_SSA/_TL form w = bs/tau and its TL.
+          RTSolution(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers) = &
+            Layer_SSA( AtmOptics%Optical_Depth, AtmOptics%Single_Scatter_Albedo )
+          RTSolution_TL(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers) = &
+            Layer_SSA_TL( AtmOptics%Optical_Depth   , AtmOptics%Single_Scatter_Albedo, &
+                          AtmOptics_TL%Optical_Depth, AtmOptics_TL%Single_Scatter_Albedo )
+
           ! Save the backscatter coefficient, only non-zero for GOCART-GEOS5
           ! CD: double check if should be divided by 2PI
           RTSolution(ln,m)%Backscat_Coefficient(1:Atmosphere(m)%n_Layers) = AtmOptics%Backscat_Coefficient
@@ -720,6 +743,11 @@ CONTAINS
 !                       ATTRIBUTES: INTENT(IN)
 !
 !       RTSolution_AD:  Structure containing the RT solution adjoint inputs.
+!                       Layer_Optical_Depth and Single_Scatter_Albedo are
+!                       INPUT adjoint weights on the layer aerosol optical
+!                       depth and single-scattering albedo; the adjoint is
+!                       accumulated over all channels into Atmosphere_AD.
+!                       Nothing is written back to these components.
 !                       **NOTE: On EXIT from this function, the contents of
 !                               this structure may be modified (e.g. set to
 !                               zero.)
@@ -1009,6 +1037,17 @@ CONTAINS
                                                       ChannelIndex , &  ! Input
                                                       AtmOptics    , &  ! In/Output
                                                       ASVar          )  ! Internal variable output
+            ! Adjoint of the layer single-scattering albedo, w = bs/tau
+            ! NOTE: CRTM_Compute_AerosolScatter_AD expects
+            !       AtmOptics_AD%Single_Scatter_Albedo to be the adjoint of bs,
+            !       not of w (the full model relies on this, with
+            !       CRTM_AtmOptics_Combine_AD doing the normalisation). So the
+            !       w -> (bs, tau) adjoint is applied here, before the call.
+            CALL Layer_SSA_AD( AtmOptics%Optical_Depth                                   , &  ! FWD Input
+                               AtmOptics%Single_Scatter_Albedo                           , &  ! FWD Input
+                               RTSolution_AD(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers), &  ! AD Input
+                               AtmOptics_AD%Optical_Depth                                , &  ! AD Output
+                               AtmOptics_AD%Single_Scatter_Albedo                          )  ! AD Output
             Status_AD = CRTM_Compute_AerosolScatter_AD( Atmosphere(m)   , &  ! FWD Input
                                                         AtmOptics       , &  ! FWD Input
                                                         AtmOptics_AD    , &  ! AD  Input
@@ -1029,6 +1068,10 @@ CONTAINS
 
           ! Save the nadir optical depths
           RTSolution(ln,m)%Layer_Optical_Depth(1:Atmosphere(m)%n_Layers) = AtmOptics%Optical_Depth
+
+          ! Save the layer single-scattering albedo
+          RTSolution(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers) = &
+            Layer_SSA( AtmOptics%Optical_Depth, AtmOptics%Single_Scatter_Albedo )
 
         END DO Channel_Loop
 
@@ -1070,6 +1113,20 @@ CONTAINS
 !
 !       RTSolution_K:   Structure containing the aerosol optical depth
 !                       profile K-matrix input.
+!                       The following components are INPUT weights that
+!                       define the scalar to be differentiated for each
+!                       channel l and profile m,
+!                         y(l,m) = SUM_k[ Layer_Optical_Depth(k)   * tau(k) +
+!                                         Single_Scatter_Albedo(k) * w(k) ]
+!                       where tau(k) and w(k) are the layer aerosol optical
+!                       depth and single-scattering albedo. The resulting
+!                       Jacobian dy/dx is returned in Atmosphere_K; nothing
+!                       is written back to these components. Examples:
+!                         Column AOD:  Layer_Optical_Depth = 1
+!                                      Single_Scatter_Albedo = 0
+!                         Column SSA:  Layer_Optical_Depth = (w(k)-w_col)/T
+!                                      Single_Scatter_Albedo = tau(k)/T
+!                                      with T = SUM(tau), w_col = SUM(tau*w)/T
 !                       **NOTE: On EXIT from this function, the contents of
 !                               this structure may be modified (e.g. set to
 !                               zero.)
@@ -1094,7 +1151,11 @@ CONTAINS
 !                       DIMENSION:  Rank-2 (n_Channels x n_Profiles)
 !                       ATTRIBUTES: INTENT(IN OUT)
 !
-!       Atmosphere_K:   Structure containing the K-matrix Atmosphere data.
+!       Atmosphere_K:   Structure containing the K-matrix Atmosphere data,
+!                       i.e. the Jacobian of the RTSolution_K-weighted
+!                       scalar y(l,m) with respect to the aerosol
+!                       Concentration, Effective_Radius, Effective_Variance
+!                       and the layer Relative_Humidity.
 !                       **NOTE: On ENTRY to this function, the contents of
 !                               this structure should be defined (e.g.
 !                               initialized to some value based on the
@@ -1364,6 +1425,14 @@ CONTAINS
                                                       ChannelIndex , &  ! Input
                                                       AtmOptics    , &  ! In/Output
                                                       ASVar          )  ! Internal variable output
+            ! K-matrix of the layer single-scattering albedo, w = bs/tau
+            ! NOTE: As in CRTM_AOD_AD, AerosolScatter_AD expects the adjoint
+            !       of bs, so the w -> (bs, tau) adjoint is applied first.
+            CALL Layer_SSA_AD( AtmOptics%Optical_Depth                                  , &  ! FWD Input
+                               AtmOptics%Single_Scatter_Albedo                          , &  ! FWD Input
+                               RTSolution_K(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers), &  ! K Input
+                               AtmOptics_K%Optical_Depth                                , &  ! K Output
+                               AtmOptics_K%Single_Scatter_Albedo                          )  ! K Output
             Status_K = CRTM_Compute_AerosolScatter_AD( Atmosphere(m)     , &  ! FWD Input
                                                        AtmOptics         , &  ! FWD Input
                                                        AtmOptics_K       , &  ! AD  Input
@@ -1385,6 +1454,10 @@ CONTAINS
           ! Save the nadir optical depths
           RTSolution(ln,m)%Layer_Optical_Depth(1:Atmosphere(m)%n_Layers) = AtmOptics%Optical_Depth
 
+          ! Save the layer single-scattering albedo
+          RTSolution(ln,m)%Single_Scatter_Albedo(1:Atmosphere(m)%n_Layers) = &
+            Layer_SSA( AtmOptics%Optical_Depth, AtmOptics%Single_Scatter_Albedo )
+
         END DO Channel_Loop
 
       END DO Sensor_Loop
@@ -1396,4 +1469,73 @@ CONTAINS
 
     END DO Profile_Loop
    END FUNCTION CRTM_AOD_K
+
+
+!################################################################################
+!##                                                                            ##
+!##                        ## PRIVATE MODULE ROUTINES ##                       ##
+!##                                                                            ##
+!################################################################################
+
+  ! --------------------------------------------------------------------
+  ! Layer aerosol single-scattering albedo
+  !
+  ! On exit from CRTM_Compute_AerosolScatter the AtmOptics components hold
+  ! the un-normalised sums over aerosol species,
+  !   tau = SUM( rho*ke )     (AtmOptics%Optical_Depth)
+  !   bs  = SUM( rho*ke*w )   (AtmOptics%Single_Scatter_Albedo)
+  ! so the layer single-scattering albedo is
+  !   w = bs / tau
+  ! Layers with bs <= BS_THRESHOLD (consistent with CRTM_AtmOptics_Combine)
+  ! are treated as non-scattering, w = 0. Since 0 <= w(species) <= 1,
+  ! bs <= tau and the division is safe whenever bs > BS_THRESHOLD.
+  ! Equivalently, w is the extinction-weighted mean of the LUT albedos,
+  !   w = SUM_n( tau_n * w_n ) / SUM_n( tau_n ),  tau_n = rho_n*ke_n.
+  !
+  ! Why these routines live here and not in CRTM_AerosolScatter:
+  ! CRTM_Compute_AerosolScatter(_TL/_AD) is shared with the full model,
+  ! where AtmOptics%Single_Scatter_Albedo (and its TL/AD) must remain bs
+  ! until CRTM_AtmOptics_Combine(_TL/_AD) normalises it together with the
+  ! cloud contribution. Normalising inside AerosolScatter would apply the
+  ! division twice in CRTM_Forward/_K_Matrix and change radiance Jacobians.
+  ! The normalisation is a layer-total operation, so it is done once per
+  ! layer here, after all aerosol species have been accumulated.
+  ! --------------------------------------------------------------------
+  ELEMENTAL FUNCTION Layer_SSA( tau, bs ) RESULT( ssa )
+    REAL(fp), INTENT(IN) :: tau, bs
+    REAL(fp) :: ssa
+    IF ( bs > BS_THRESHOLD ) THEN
+      ssa = bs / tau
+    ELSE
+      ssa = ZERO
+    END IF
+  END FUNCTION Layer_SSA
+
+
+  ! Tangent-linear:  w_TL = ( bs_TL - w*tau_TL ) / tau
+  ELEMENTAL FUNCTION Layer_SSA_TL( tau, bs, tau_TL, bs_TL ) RESULT( ssa_TL )
+    REAL(fp), INTENT(IN) :: tau, bs        ! FWD input
+    REAL(fp), INTENT(IN) :: tau_TL, bs_TL  ! TL  input
+    REAL(fp) :: ssa_TL
+    IF ( bs > BS_THRESHOLD ) THEN
+      ssa_TL = ( bs_TL - (bs/tau)*tau_TL ) / tau
+    ELSE
+      ssa_TL = ZERO
+    END IF
+  END FUNCTION Layer_SSA_TL
+
+
+  ! Adjoint:  bs_AD  = bs_AD  + w_AD/tau
+  !           tau_AD = tau_AD - w*w_AD/tau
+  ! The adjoint outputs are accumulated (INTENT(IN OUT)).
+  ELEMENTAL SUBROUTINE Layer_SSA_AD( tau, bs, ssa_AD, tau_AD, bs_AD )
+    REAL(fp), INTENT(IN)     :: tau, bs        ! FWD input
+    REAL(fp), INTENT(IN)     :: ssa_AD         ! AD  input
+    REAL(fp), INTENT(IN OUT) :: tau_AD, bs_AD  ! AD  output
+    IF ( bs > BS_THRESHOLD ) THEN
+      bs_AD  = bs_AD  + ( ssa_AD / tau )
+      tau_AD = tau_AD - ( (bs/tau) * ssa_AD / tau )
+    END IF
+  END SUBROUTINE Layer_SSA_AD
+
 END MODULE CRTM_AOD_Module

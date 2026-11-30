@@ -3,6 +3,10 @@
 !
 ! Test program for the CRTM Aerosol Optical Depth (AOD) Forward function.
 !
+! Checks the layer optical depth and layer single-scattering albedo
+! returned by CRTM_AOD (SSA bounds, and SSA == 0 where tau == 0), prints
+! the column AOD, SSA and AAOD per channel, and compares the RTSolution
+! (including Single_Scatter_Albedo) with the saved results.
 !
 
 PROGRAM test_AOD
@@ -53,6 +57,9 @@ PROGRAM test_AOD
   INTEGER :: l, m
   LOGICAL :: has_new_coeff
   LOGICAL :: has_old_coeff
+  ! Declarations for the single-scattering albedo checks
+  LOGICAL  :: ssa_ok
+  REAL(fp) :: col_aod, col_ssa, col_aaod
   ! Declarations for RTSolution comparison
   INTEGER :: n_l, n_m
   CHARACTER(256) :: rts_File
@@ -186,6 +193,67 @@ PROGRAM test_AOD
     CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
     STOP 1
   END IF
+  ! ============================================================================
+
+
+
+
+  ! ============================================================================
+  ! 5b. **** CHECK THE LAYER SINGLE-SCATTERING ALBEDO ****
+  !
+  ! CRTM_AOD returns the layer aerosol single-scattering albedo (SSA),
+  ! w_k = bs_k/tau_k, in RTSolution%Single_Scatter_Albedo. Check that it is
+  ! physically valid, then report the column quantities derived from it:
+  !   column AOD   T     = SUM(tau_k)
+  !   column SSA   w_col = SUM(tau_k*w_k) / T
+  !   column AAOD        = SUM(tau_k*(1-w_k)) = T*(1-w_col)
+  ! The SSA values themselves are also compared with the saved results in
+  ! section 8 (RTSolution save files include Single_Scatter_Albedo).
+  WRITE( *,'(/5x,"Checking the layer single-scattering albedo...")' )
+  ssa_ok = .TRUE.
+  DO m = 1, N_PROFILES
+    DO l = 1, n_Channels
+      ASSOCIATE( tau => RTSolution(l,m)%Layer_Optical_Depth, &
+                 ssa => RTSolution(l,m)%Single_Scatter_Albedo )
+        ! ...0 <= SSA <= 1
+        IF ( ANY(ssa < ZERO) .OR. ANY(ssa > ONE) ) THEN
+          WRITE( Message,'("SSA outside [0,1] for channel ",i0,", profile ",i0)' ) &
+                 RTSolution(l,m)%Sensor_Channel, m
+          CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+          ssa_ok = .FALSE.
+        END IF
+        ! ...SSA == 0 in aerosol-free layers
+        IF ( ANY(tau == ZERO .AND. ssa /= ZERO) ) THEN
+          WRITE( Message,'("Nonzero SSA where tau == 0 for channel ",i0,", profile ",i0)' ) &
+                 RTSolution(l,m)%Sensor_Channel, m
+          CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+          ssa_ok = .FALSE.
+        END IF
+        ! ...an aerosol-laden channel must give some scattering
+        IF ( SUM(tau) > ZERO .AND. ALL(ssa == ZERO) ) THEN
+          WRITE( Message,'("SSA is zero in every layer for channel ",i0,", profile ",i0)' ) &
+                 RTSolution(l,m)%Sensor_Channel, m
+          CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+          ssa_ok = .FALSE.
+        END IF
+      END ASSOCIATE
+    END DO
+  END DO
+  IF ( .NOT. ssa_ok ) STOP 1
+
+  ! Column summary
+  DO m = 1, N_PROFILES
+    WRITE( *,'(/7x,"Profile ",i0," column aerosol optical properties for ",a)' ) m, TRIM(Sensor_Id)
+    WRITE( *,'(7x,"Channel",9x,"AOD",9x,"SSA",8x,"AAOD")' )
+    DO l = 1, n_Channels
+      col_aod  = SUM(RTSolution(l,m)%Layer_Optical_Depth)
+      col_aaod = SUM(RTSolution(l,m)%Layer_Optical_Depth * (ONE - RTSolution(l,m)%Single_Scatter_Albedo))
+      col_ssa  = ZERO
+      IF ( col_aod > ZERO ) &
+        col_ssa = SUM(RTSolution(l,m)%Layer_Optical_Depth * RTSolution(l,m)%Single_Scatter_Albedo) / col_aod
+      WRITE( *,'(7x,i7,3es12.4)' ) RTSolution(l,m)%Sensor_Channel, col_aod, col_ssa, col_aaod
+    END DO
+  END DO
   ! ============================================================================
 
 

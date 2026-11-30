@@ -549,6 +549,8 @@ CONTAINS
       WRITE(fid,'(5(1x,es22.15,:))') RTSolution%Reflectivity_Attenuated
       WRITE(fid,'(3x,"Backscat_Coefficient      :")')
       WRITE(fid,'(5(1x,es22.15,:))') RTSolution%Backscat_Coefficient
+      WRITE(fid,'(3x,"Single_Scatter_Albedo     :")')
+      WRITE(fid,'(5(1x,es22.15,:))') RTSolution%Single_Scatter_Albedo
     END IF
     FLUSH(fid)
   END SUBROUTINE Scalar_Inspect
@@ -700,7 +702,8 @@ CONTAINS
            (.NOT. ALL(Compares_Within_Tolerance(x%Layer_Optical_Depth        , y%Layer_Optical_Depth        , n))) .OR. &
            (.NOT. ALL(Compares_Within_Tolerance(x%Reflectivity               , y%Reflectivity               , n))) .OR. &
            (.NOT. ALL(Compares_Within_Tolerance(x%Reflectivity_Attenuated    , y%Reflectivity_Attenuated    , n))) .OR. &
-           (.NOT. ALL(Compares_Within_Tolerance(x%Backscat_Coefficient       , y%Backscat_Coefficient       , n)))) RETURN
+           (.NOT. ALL(Compares_Within_Tolerance(x%Backscat_Coefficient       , y%Backscat_Coefficient       , n))) .OR. &
+           (.NOT. ALL(Compares_Within_Tolerance(x%Single_Scatter_Albedo      , y%Single_Scatter_Albedo      , n)))) RETURN
     END IF
 
     ! If we get here, the structures are comparable
@@ -3606,7 +3609,8 @@ CONTAINS
         rts%Layer_Optical_Depth, &
         rts%Reflectivity, &
         rts%Reflectivity_Attenuated, &
-        rts%Backscat_Coefficient
+        rts%Backscat_Coefficient, &
+        rts%Single_Scatter_Albedo
       IF ( io_stat /= 0 ) THEN
         msg = 'Error reading array intermediate results - '//TRIM(io_msg)
         CALL Read_Record_Cleanup(); RETURN
@@ -3721,7 +3725,8 @@ CONTAINS
         rts%Layer_Optical_Depth, &
         rts%Reflectivity, &
         rts%Reflectivity_Attenuated, &
-        rts%Backscat_Coefficient
+        rts%Backscat_Coefficient, &
+        rts%Single_Scatter_Albedo
       IF ( io_stat /= 0 ) THEN
         msg = 'Error writing array intermediate results - '//TRIM(io_msg)
         CALL Write_Record_Cleanup(); RETURN

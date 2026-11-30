@@ -392,6 +392,9 @@ CONTAINS
 
       ! Save the unmodified optical parameters
       AOvar%Optical_Depth(k)         = AtmOptics%Optical_Depth(k)
+      ! On entry Single_Scatter_Albedo holds the scattering optical depth bs
+      ! accumulated by the aerosol/cloud scatter routines; it is converted to
+      ! the single-scattering albedo below.
       AOvar%bs(k)                    = AtmOptics%Single_Scatter_Albedo(k)
       AOvar%Backscat_Coefficient(k) = AtmOptics%Backscat_Coefficient(k)
       ! ...Initialise scattering dependent terms

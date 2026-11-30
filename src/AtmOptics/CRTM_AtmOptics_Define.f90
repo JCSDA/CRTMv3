@@ -116,6 +116,17 @@ MODULE CRTM_AtmOptics_Define
     REAL(fp) :: depolarization = 0.0279_fp
     ! Array components
     REAL(fp), ALLOCATABLE :: Optical_Depth(:)         ! K-Max
+    ! NOTE: Single_Scatter_Albedo changes meaning during a CRTM call:
+    !   - After CRTM_Compute_AerosolScatter/CloudScatter (and their TL/AD) it
+    !     holds the layer SCATTERING OPTICAL DEPTH, bs = SUM(rho*ke*w), summed
+    !     over all aerosol/cloud species. It is NOT yet the single-scattering albedo.
+    !   - CRTM_AtmOptics_Combine divides by Optical_Depth (and applies the
+    !     delta-scaling), after which it holds the layer single-scattering
+    !     albedo seen by the RT solver.
+    !   The TL/AD components follow the same convention: before
+    !   CRTM_AtmOptics_Combine_AD, AtmOptics_AD%Single_Scatter_Albedo is the
+    !   adjoint of bs, not of the albedo. CRTM_AOD never calls Combine and
+    !   forms the albedo itself (see Layer_SSA in CRTM_AOD_Module).
     REAL(fp), ALLOCATABLE :: Single_Scatter_Albedo(:) ! K-Max
     REAL(fp), ALLOCATABLE :: Asymmetry_Factor(:)      ! K-Max
     REAL(fp), ALLOCATABLE :: Backscat_Coefficient(:)  ! K-Max
