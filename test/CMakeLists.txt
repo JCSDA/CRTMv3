@@ -242,6 +242,7 @@ list( APPEND OMPoverChannels_Sensor_Ids
 list (APPEND common_tests
      Simple
      AOD
+     Angstrom
      Zeeman
      ChannelSubset
      ClearSky
@@ -258,6 +259,12 @@ list (APPEND omp_tests
      OMPoverChannels
 )
 
+
+# Create list of sensor ids for the Angstrom exponent test
+# (same sensors as the AOD test)
+list( APPEND Angstrom_Sensor_Ids
+        ${AOD_Sensor_Ids}
+)
 
 list (APPEND regression_types
      forward

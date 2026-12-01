@@ -37,6 +37,8 @@ MODULE CRTM_Module
 
   ! ...The aerosol optical depth tool
   USE CRTM_AOD_Module
+  ! ...The aerosol Angstrom exponent tool
+  USE CRTM_Angstrom_Module
 
 
   ! Visibility
