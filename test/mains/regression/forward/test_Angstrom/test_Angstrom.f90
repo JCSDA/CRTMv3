@@ -10,17 +10,17 @@
 ! CRTM_Angstrom computes alpha from the RTSolution of a CRTM_AOD call, given
 ! the sensor id and the two sensor channel numbers.
 !
-! Channel pair: the test uses the sensor channels nearest to 440 and 670 nm,
-! or to 3900 and 11000 nm for infrared-only sensors (no channel within 10%
-! of 440 nm). Users pass their own pair.
+! Usage: test_Angstrom <Sensor_Id> <channel_1> <channel_2>
+! The two channels of the pair are sensor channel numbers given by the
+! user. ChannelInfo is subset to them (CRTM_ChannelInfo_Subset) right after
+! CRTM_Init, so CRTM_AOD computes only them.
 !
 ! Checks:
 !   1. alpha vs an independent evaluation of -ln(T1/T2)/D
 !   2. alpha is unchanged when the two channels are swapped
 !   3. invalid calls fail: same channel twice, a channel not in the sensor,
 !      an unknown sensor id
-!   4. channel subset: CRTM_AOD run on only the two channels
-!      (CRTM_ChannelInfo_Subset) gives the same alpha as the full run
+!   4. the same alpha from a CRTM_AOD run on all the sensor channels
 !   5. aerosol-free profile: alpha = 0 and Valid = .FALSE. for that profile,
 !      the other profile is unchanged
 !   6. alpha vs the saved results (created on the first run)
@@ -63,9 +63,6 @@ PROGRAM test_Angstrom
   INTEGER, PARAMETER :: N_AEROSOLS  = 3
   ! ...but only ONE Sensor at a time
   INTEGER, PARAMETER :: N_SENSORS = 1
-  ! Target wavelengths [nm] for the test's channel pair
-  REAL(fp), PARAMETER :: VIS_WAVELENGTHS(2) = (/  440.0_fp,   670.0_fp /)
-  REAL(fp), PARAMETER :: IR_WAVELENGTHS(2)  = (/ 3900.0_fp, 11000.0_fp /)
   ! Relative tolerance for the comparison with the saved results
   REAL(fp), PARAMETER :: SAVED_TOLERANCE = 1.0e-12_fp
   ! ============================================================================
@@ -76,15 +73,17 @@ PROGRAM test_Angstrom
   CHARACTER(256) :: Message
   CHARACTER(256) :: Version
   CHARACTER(256) :: Sensor_Id
+  CHARACTER(256) :: Arg
+  INTEGER  :: ia, Arg_Status
   CHARACTER(512) :: ang_File
   INTEGER  :: Error_Status
   INTEGER  :: Allocate_Status
   INTEGER  :: IO_Status, fid
-  INTEGER  :: n_Channels, n_Subset
+  INTEGER  :: n_Channels, n_All
   INTEGER  :: m, n, nL, m_saved
   LOGICAL  :: all_ok
   INTEGER  :: l1, l2, sch(2), sch_saved(2)
-  REAL(fp) :: wl(2), lambda(2), D, T1, T2
+  REAL(fp) :: lambda(2), D, T1, T2
   REAL(fp) :: ang(N_PROFILES), ang_chk(N_PROFILES), ang_saved(N_PROFILES)
   LOGICAL  :: ang_valid(N_PROFILES)
 
@@ -95,19 +94,28 @@ PROGRAM test_Angstrom
   TYPE(CRTM_ChannelInfo_type)             :: ChannelInfo(N_SENSORS)
   TYPE(CRTM_Atmosphere_type)              :: Atm(N_PROFILES)
   TYPE(CRTM_RTSolution_type), ALLOCATABLE :: RTSolution(:,:)
-  ! Channel-subset run
-  TYPE(CRTM_RTSolution_type), ALLOCATABLE :: RTSolution_S(:,:)
+  ! All-channel run (check 4)
+  TYPE(CRTM_RTSolution_type), ALLOCATABLE :: RTSolution_A(:,:)
   ! Aerosol-free profile run
   TYPE(CRTM_Atmosphere_type)              :: Atm_Z(N_PROFILES)
   TYPE(CRTM_RTSolution_type), ALLOCATABLE :: RTSolution_Z(:,:)
   ! ============================================================================
 
-  IF ( COMMAND_ARGUMENT_COUNT() /= 1 ) THEN
-    WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, ONLY one command-line argument required, returning'
+  IF ( COMMAND_ARGUMENT_COUNT() /= 3 ) THEN
+    WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, three command-line arguments required '// &
+               '(sensor id, channel 1, channel 2), returning'
     STOP 1
   END IF
   CALL GET_COMMAND_ARGUMENT(1, Sensor_Id)
   Sensor_Id = ADJUSTL(Sensor_Id)
+  DO ia = 1, 2
+    CALL GET_COMMAND_ARGUMENT(ia+1, Arg)
+    READ( Arg, *, IOSTAT=Arg_Status ) sch(ia)
+    IF ( Arg_Status /= 0 ) THEN
+      WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, invalid channel number "'//TRIM(Arg)//'", returning'
+      STOP 1
+    END IF
+  END DO
 
   CALL CRTM_Version( Version )
   CALL Program_Message( PROGRAM_NAME, &
@@ -130,7 +138,23 @@ PROGRAM test_Angstrom
     CALL Display_Message( PROGRAM_NAME, 'Error initializing CRTM', FAILURE )
     STOP 1
   END IF
+
+  ! 2b. Process only the two Angstrom channels
+  ! --------------------------------------------
+  ! Every CRTM_AOD call below then computes these two channels only.
+  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Channel_Subset = sch )
+  IF ( Error_Status /= SUCCESS ) THEN
+    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_ChannelInfo_Subset', FAILURE )
+    STOP 1
+  END IF
   n_Channels = CRTM_ChannelInfo_n_Channels(ChannelInfo(1))
+  IF ( n_Channels /= 2 ) THEN
+    WRITE( Message,'("Channel subset has ",i0," channels, expected 2")' ) n_Channels
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
+  END IF
+  WRITE( *,'(/5x,"Processing ",i0," channels of ",a,":",2(1x,i0))' ) &
+         n_Channels, TRIM(Sensor_Id), CRTM_ChannelInfo_Channels(ChannelInfo(1))
   ! ============================================================================
 
 
@@ -161,23 +185,28 @@ PROGRAM test_Angstrom
   ! ============================================================================
   ! 4. **** AOD AND ANGSTROM EXPONENT ****
   !
-  ! 4a. Layer AODs for all channels
-  ! -------------------------------
+  ! 4a. Layer AODs for the two channels
+  ! -----------------------------------
   Error_Status = CRTM_AOD( Atm, ChannelInfo, RTSolution )
   IF ( Error_Status /= SUCCESS ) THEN
     CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_AOD', FAILURE )
     STOP 1
   END IF
+  ! ...RTSolution must hold exactly the two Angstrom channels
+  DO m = 1, N_PROFILES
+    IF ( SIZE(RTSolution,1) /= 2 .OR. &
+         .NOT. ( ANY(RTSolution(:,m)%Sensor_Channel == sch(1)) .AND. &
+                 ANY(RTSolution(:,m)%Sensor_Channel == sch(2)) ) ) THEN
+      CALL Display_Message( PROGRAM_NAME, 'RTSolution does not hold exactly the two Angstrom channels', FAILURE )
+      STOP 1
+    END IF
+  END DO
 
-  ! 4b. Choose the channel pair (users pass their own)
-  ! ----------------------------------------------------
-  wl = VIS_WAVELENGTHS
-  IF ( ABS(Channel_Wavelength(Nearest_RTS_Index(VIS_WAVELENGTHS(1)))/VIS_WAVELENGTHS(1) - ONE) > 0.1_fp ) &
-    wl = IR_WAVELENGTHS
-  l1  = Nearest_RTS_Index( wl(1) )
-  l2  = Nearest_RTS_Index( wl(2) )
-  sch = (/ RTSolution(l1,1)%Sensor_Channel, RTSolution(l2,1)%Sensor_Channel /)
-  lambda = (/ Channel_Wavelength(l1), Channel_Wavelength(l2) /)   ! nm
+  ! 4b. RTSolution rows and wavelengths of the channel pair
+  ! -------------------------------------------------------
+  l1  = RTS_Row( sch(1) )
+  l2  = RTS_Row( sch(2) )
+  lambda = (/ Channel_Wavelength(sch(1)), Channel_Wavelength(sch(2)) /)   ! nm
   D = LOG( lambda(1) / lambda(2) )
   WRITE( *,'(/5x,"Angstrom exponent, ",a," channels ",i0," (",f0.1," nm) and ",i0," (",f0.1," nm)")' ) &
          TRIM(Sensor_Id), sch(1), lambda(1), sch(2), lambda(2)
@@ -243,43 +272,40 @@ PROGRAM test_Angstrom
   END IF
   WRITE( *,'(7x,"Expected failures done.")' )
 
-  ! 5d. Check 4: CRTM_AOD on the two channels only
-  ! ------------------------------------------------
-  ! The subset RTSolution rows follow the sensor channel order, not the
-  ! order of sch; CRTM_Angstrom finds them by channel number.
-  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Channel_Subset = sch )
+  ! 5d. Check 4: the same alpha from an all-channel CRTM_AOD run
+  ! --------------------------------------------------------------
+  ! The two-channel RTSolution rows follow the sensor channel order, not the
+  ! order of sch; CRTM_Angstrom finds them by channel number, so the result
+  ! must not depend on which or how many other channels were processed.
+  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Reset = .TRUE. )
   IF ( Error_Status /= SUCCESS ) THEN
-    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_ChannelInfo_Subset', FAILURE )
+    CALL Display_Message( PROGRAM_NAME, 'Error resetting the channel subset', FAILURE )
     STOP 1
   END IF
-  n_Subset = CRTM_ChannelInfo_n_Channels(ChannelInfo(1))
-  IF ( n_Subset /= 2 ) THEN
-    WRITE( Message,'("Channel subset has ",i0," channels, expected 2")' ) n_Subset
-    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
-    STOP 1
-  END IF
-  ALLOCATE( RTSolution_S( n_Subset, N_PROFILES ), STAT = Allocate_Status )
+  n_All = CRTM_ChannelInfo_n_Channels(ChannelInfo(1))
+  ALLOCATE( RTSolution_A( n_All, N_PROFILES ), STAT = Allocate_Status )
   IF ( Allocate_Status /= 0 ) THEN
-    CALL Display_Message( PROGRAM_NAME, 'Error allocating subset RTSolution', FAILURE )
+    CALL Display_Message( PROGRAM_NAME, 'Error allocating all-channel RTSolution', FAILURE )
     STOP 1
   END IF
-  CALL CRTM_RTSolution_Create( RTSolution_S, N_LAYERS )
-  Error_Status = CRTM_AOD( Atm, ChannelInfo, RTSolution_S )
+  CALL CRTM_RTSolution_Create( RTSolution_A, N_LAYERS )
+  Error_Status = CRTM_AOD( Atm, ChannelInfo, RTSolution_A )
   IF ( Error_Status /= SUCCESS ) THEN
-    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_AOD (channel subset)', FAILURE )
+    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_AOD (all channels)', FAILURE )
     STOP 1
   END IF
-  Error_Status = CRTM_Angstrom( TRIM(Sensor_Id), sch, RTSolution_S, ang_chk )
+  Error_Status = CRTM_Angstrom( TRIM(Sensor_Id), sch, RTSolution_A, ang_chk )
   IF ( Error_Status /= SUCCESS ) THEN
-    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_Angstrom (channel subset)', FAILURE )
+    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_Angstrom (all channels)', FAILURE )
     STOP 1
   END IF
+  WRITE( *,'(7x,"All-channel run: ",i0," channels")' ) n_All
   CALL Report_Check( 'Angstrom 2-channel subset vs all channels   ', &
                      MAXVAL(ABS(ang - ang_chk)), MAXVAL(ABS(ang)) )
-  ! ...restore all channels
-  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Reset = .TRUE. )
+  ! ...back to the two Angstrom channels
+  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Channel_Subset = sch )
   IF ( Error_Status /= SUCCESS .OR. CRTM_ChannelInfo_n_Channels(ChannelInfo(1)) /= n_Channels ) THEN
-    CALL Display_Message( PROGRAM_NAME, 'Error resetting the channel subset', FAILURE )
+    CALL Display_Message( PROGRAM_NAME, 'Error restoring the channel subset', FAILURE )
     STOP 1
   END IF
 
@@ -365,48 +391,43 @@ PROGRAM test_Angstrom
   CALL CRTM_Atmosphere_Destroy(Atm_Z)
   CALL CRTM_Atmosphere_Destroy(Atm)
   CALL CRTM_RTSolution_Destroy(RTSolution_Z)
-  CALL CRTM_RTSolution_Destroy(RTSolution_S)
+  CALL CRTM_RTSolution_Destroy(RTSolution_A)
   CALL CRTM_RTSolution_Destroy(RTSolution)
-  DEALLOCATE( RTSolution, RTSolution_S, RTSolution_Z, STAT = Allocate_Status )
+  DEALLOCATE( RTSolution, RTSolution_A, RTSolution_Z, STAT = Allocate_Status )
   ! ============================================================================
 
 CONTAINS
 
-  ! Central wavelength [nm] of processed channel ln of the (single) sensor.
-  FUNCTION Channel_Wavelength( ln ) RESULT( wavelength )
-    INTEGER, INTENT(IN) :: ln
+  ! Row of RTSolution (first profile) that holds sensor channel ch.
+  FUNCTION RTS_Row( ch ) RESULT( row )
+    INTEGER, INTENT(IN) :: ch
+    INTEGER :: row
+    DO row = 1, SIZE(RTSolution,1)
+      IF ( RTSolution(row,1)%Sensor_Channel == ch ) RETURN
+    END DO
+    WRITE( Message,'("Channel ",i0," of ",a," is not in RTSolution")' ) ch, TRIM(Sensor_Id)
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
+  END FUNCTION RTS_Row
+
+
+  ! Central wavelength [nm] of sensor channel ch, from the SpcCoeff data.
+  FUNCTION Channel_Wavelength( ch ) RESULT( wavelength )
+    INTEGER, INTENT(IN) :: ch
     REAL(fp) :: wavelength
-    INTEGER  :: lc, count
-    wavelength = ZERO
-    count = 0
-    DO lc = 1, ChannelInfo(1)%n_Channels
-      IF ( .NOT. ChannelInfo(1)%Process_Channel(lc) ) CYCLE
-      count = count + 1
-      IF ( count == ln ) THEN
-        wavelength = 1.0e7_fp / SC(ChannelInfo(1)%Sensor_Index)%Wavenumber(ChannelInfo(1)%Channel_Index(lc))
-        RETURN
-      END IF
-    END DO
+    INTEGER  :: lc
+    ASSOCIATE( S => SC(ChannelInfo(1)%Sensor_Index) )
+      DO lc = 1, SIZE(S%Sensor_Channel)
+        IF ( S%Sensor_Channel(lc) == ch ) THEN
+          wavelength = 1.0e7_fp / S%Wavenumber(lc)
+          RETURN
+        END IF
+      END DO
+    END ASSOCIATE
+    WRITE( Message,'("Channel ",i0," of ",a," is not in the SpcCoeff data")' ) ch, TRIM(Sensor_Id)
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
   END FUNCTION Channel_Wavelength
-
-
-  ! RTSolution channel index whose central wavelength is nearest, in
-  ! ln(lambda), to the target wavelength lambda_t [nm].
-  FUNCTION Nearest_RTS_Index( lambda_t ) RESULT( ln_best )
-    REAL(fp), INTENT(IN) :: lambda_t
-    INTEGER  :: ln_best
-    REAL(fp) :: dist, best
-    INTEGER  :: ln
-    ln_best = 1
-    best    = HUGE(best)
-    DO ln = 1, n_Channels
-      dist = ABS( LOG(Channel_Wavelength(ln)/lambda_t) )
-      IF ( dist < best ) THEN
-        best    = dist
-        ln_best = ln
-      END IF
-    END DO
-  END FUNCTION Nearest_RTS_Index
 
 
   ! Write the number of profiles, the channel pair and the Angstrom

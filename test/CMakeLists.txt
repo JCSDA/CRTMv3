@@ -265,6 +265,16 @@ list (APPEND omp_tests
 list( APPEND Angstrom_Sensor_Ids
         ${AOD_Sensor_Ids}
 )
+# The two sensor channel numbers of the Angstrom pair for each sensor,
+# passed to the test after the sensor id. The Angstrom exponent does not
+# depend on the order of the two channels. Central wavelengths (from the
+# SpcCoeff central wavenumbers) are given in the comments.
+set( Angstrom_cris-fsr_n21_Channels 2211  416 )   # 3.922 um, 10.997 um
+set( Angstrom_v.abi_g18_Channels       1    2 )   # 0.470 um,  0.636 um
+set( Angstrom_cris399_npp_Channels  1301  427 )   # 3.937 um, 10.914 um
+set( Angstrom_v.abi_gr_Channels        1    2 )   # 0.470 um,  0.637 um
+set( Angstrom_abi_g18_Channels         7   14 )   # 3.902 um, 11.220 um
+set( Angstrom_airs_aqua_Channels    2255  770 )   # 3.900 um, 10.974 um
 
 list (APPEND regression_types
      forward
@@ -519,8 +529,9 @@ foreach(regtype IN LISTS regression_types)
     target_link_libraries(test_${regtype}_test_${testtype} PRIVATE crtm)
 
     foreach(sensor_id IN LISTS ${testtype}_Sensor_Ids)
+        # ${testtype}_${sensor_id}_Channels: extra arguments (the Angstrom channel pair); empty for other tests
         add_test(NAME test_${regtype}_${testtype}_${sensor_id}
-                 COMMAND $<TARGET_FILE:test_${regtype}_test_${testtype}> "${sensor_id}")
+                 COMMAND $<TARGET_FILE:test_${regtype}_test_${testtype}> "${sensor_id}" ${${testtype}_${sensor_id}_Channels})
         set_tests_properties(test_${regtype}_${testtype}_${sensor_id} PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=$ENV{OMP_NUM_THREADS}")
     endforeach()
   endforeach()

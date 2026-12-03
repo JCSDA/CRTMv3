@@ -16,9 +16,11 @@
 ! (l1, l2 = RTSolution indices of c1, c2) and then
 !   d(alpha)/dx = Atmosphere_K(l1) + Atmosphere_K(l2)
 !
-! Channel pair: the test uses the sensor channels nearest to 440 and 670 nm,
-! or to 3900 and 11000 nm for infrared-only sensors (no channel within 10%
-! of 440 nm). Users pass their own pair.
+! Usage: test_Angstrom <Sensor_Id> <channel_1> <channel_2>
+! The two channels of the pair are sensor channel numbers given by the
+! user. ChannelInfo is subset to them (CRTM_ChannelInfo_Subset) right after
+! CRTM_Init, so every CRTM_AOD, _TL and _K call
+! computes only them.
 !
 ! Checks (all must hold to round-off unless stated):
 !   1. direct Jacobian vs the column AOD Jacobian combination
@@ -65,9 +67,6 @@ PROGRAM test_Angstrom
   INTEGER, PARAMETER :: N_AEROSOLS  = 3
   ! ...but only ONE Sensor at a time
   INTEGER, PARAMETER :: N_SENSORS = 1
-  ! Target wavelengths [nm] for the test's channel pair
-  REAL(fp), PARAMETER :: VIS_WAVELENGTHS(2) = (/  440.0_fp,   670.0_fp /)
-  REAL(fp), PARAMETER :: IR_WAVELENGTHS(2)  = (/ 3900.0_fp, 11000.0_fp /)
   ! Perturbation: species factors and finite-difference step
   REAL(fp), PARAMETER :: SPEC_FAC(N_AEROSOLS) = (/ 1.0_fp, -0.5_fp, 0.3_fp /)
   REAL(fp), PARAMETER :: FD_STEP = 1.0e-4_fp
@@ -79,13 +78,15 @@ PROGRAM test_Angstrom
   CHARACTER(256) :: Message
   CHARACTER(256) :: Version
   CHARACTER(256) :: Sensor_Id
+  CHARACTER(256) :: Arg
+  INTEGER  :: ia, Arg_Status
   INTEGER  :: Error_Status
   INTEGER  :: Allocate_Status
   INTEGER  :: n_Channels
   INTEGER  :: l, m, n, nL, i_pass
   LOGICAL  :: all_ok
   INTEGER  :: l1, l2, sch(2), idx(2)
-  REAL(fp) :: wl(2), lambda(2), D, T1, T2, fd_val
+  REAL(fp) :: lambda(2), D, T1, T2, fd_val
   REAL(fp) :: max_diff, max_ref, e_sum, e_abs
   REAL(fp) :: ang(N_PROFILES), ang_TL(N_PROFILES), ang_AD(N_PROFILES)
   REAL(fp) :: ang_p(N_PROFILES), ang_m(N_PROFILES)
@@ -114,12 +115,21 @@ PROGRAM test_Angstrom
   TYPE(CRTM_Atmosphere_type)              :: Atmosphere_ANG_Ref_K(N_PROFILES)
   ! ============================================================================
 
-  IF ( COMMAND_ARGUMENT_COUNT() /= 1 ) THEN
-    WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, ONLY one command-line argument required, returning'
+  IF ( COMMAND_ARGUMENT_COUNT() /= 3 ) THEN
+    WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, three command-line arguments required '// &
+               '(sensor id, channel 1, channel 2), returning'
     STOP 1
   END IF
   CALL GET_COMMAND_ARGUMENT(1, Sensor_Id)
   Sensor_Id = ADJUSTL(Sensor_Id)
+  DO ia = 1, 2
+    CALL GET_COMMAND_ARGUMENT(ia+1, Arg)
+    READ( Arg, *, IOSTAT=Arg_Status ) sch(ia)
+    IF ( Arg_Status /= 0 ) THEN
+      WRITE(*,*) TRIM(PROGRAM_NAME)//': ERROR, invalid channel number "'//TRIM(Arg)//'", returning'
+      STOP 1
+    END IF
+  END DO
 
   CALL CRTM_Version( Version )
   CALL Program_Message( PROGRAM_NAME, &
@@ -142,7 +152,23 @@ PROGRAM test_Angstrom
     CALL Display_Message( PROGRAM_NAME, 'Error initializing CRTM', FAILURE )
     STOP 1
   END IF
+
+  ! 2b. Process only the two Angstrom channels
+  ! --------------------------------------------
+  ! Every CRTM_AOD call below then computes these two channels only.
+  Error_Status = CRTM_ChannelInfo_Subset( ChannelInfo(1), Channel_Subset = sch )
+  IF ( Error_Status /= SUCCESS ) THEN
+    CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_ChannelInfo_Subset', FAILURE )
+    STOP 1
+  END IF
   n_Channels = CRTM_ChannelInfo_n_Channels(ChannelInfo(1))
+  IF ( n_Channels /= 2 ) THEN
+    WRITE( Message,'("Channel subset has ",i0," channels, expected 2")' ) n_Channels
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
+  END IF
+  WRITE( *,'(/5x,"Processing ",i0," channels of ",a,":",2(1x,i0))' ) &
+         n_Channels, TRIM(Sensor_Id), CRTM_ChannelInfo_Channels(ChannelInfo(1))
   ! ============================================================================
 
 
@@ -185,23 +211,28 @@ PROGRAM test_Angstrom
   ! ============================================================================
   ! 4. **** FORWARD: AOD AND ANGSTROM EXPONENT ****
   !
-  ! 4a. Layer AODs for all channels
-  ! -------------------------------
+  ! 4a. Layer AODs for the two channels
+  ! -----------------------------------
   Error_Status = CRTM_AOD( Atm, ChannelInfo, RTSolution )
   IF ( Error_Status /= SUCCESS ) THEN
     CALL Display_Message( PROGRAM_NAME, 'Error in CRTM_AOD', FAILURE )
     STOP 1
   END IF
+  ! ...RTSolution must hold exactly the two Angstrom channels
+  DO m = 1, N_PROFILES
+    IF ( SIZE(RTSolution,1) /= 2 .OR. &
+         .NOT. ( ANY(RTSolution(:,m)%Sensor_Channel == sch(1)) .AND. &
+                 ANY(RTSolution(:,m)%Sensor_Channel == sch(2)) ) ) THEN
+      CALL Display_Message( PROGRAM_NAME, 'RTSolution does not hold exactly the two Angstrom channels', FAILURE )
+      STOP 1
+    END IF
+  END DO
 
-  ! 4b. Choose the channel pair (users pass their own)
-  ! ----------------------------------------------------
-  wl = VIS_WAVELENGTHS
-  IF ( ABS(Channel_Wavelength(Nearest_RTS_Index(VIS_WAVELENGTHS(1)))/VIS_WAVELENGTHS(1) - ONE) > 0.1_fp ) &
-    wl = IR_WAVELENGTHS
-  l1  = Nearest_RTS_Index( wl(1) )
-  l2  = Nearest_RTS_Index( wl(2) )
-  sch = (/ RTSolution(l1,1)%Sensor_Channel, RTSolution(l2,1)%Sensor_Channel /)
-  lambda = (/ Channel_Wavelength(l1), Channel_Wavelength(l2) /)   ! nm
+  ! 4b. RTSolution rows and wavelengths of the channel pair
+  ! -------------------------------------------------------
+  l1  = RTS_Row( sch(1) )
+  l2  = RTS_Row( sch(2) )
+  lambda = (/ Channel_Wavelength(sch(1)), Channel_Wavelength(sch(2)) /)   ! nm
   D = LOG( lambda(1) / lambda(2) )
   WRITE( *,'(/5x,"Angstrom exponent, ",a," channels ",i0," (",f0.1," nm) and ",i0," (",f0.1," nm)")' ) &
          TRIM(Sensor_Id), sch(1), lambda(1), sch(2), lambda(2)
@@ -376,41 +407,36 @@ PROGRAM test_Angstrom
 
 CONTAINS
 
-  ! Central wavelength [nm] of processed channel ln of the (single) sensor.
-  FUNCTION Channel_Wavelength( ln ) RESULT( wavelength )
-    INTEGER, INTENT(IN) :: ln
+  ! Row of RTSolution (first profile) that holds sensor channel ch.
+  FUNCTION RTS_Row( ch ) RESULT( row )
+    INTEGER, INTENT(IN) :: ch
+    INTEGER :: row
+    DO row = 1, SIZE(RTSolution,1)
+      IF ( RTSolution(row,1)%Sensor_Channel == ch ) RETURN
+    END DO
+    WRITE( Message,'("Channel ",i0," of ",a," is not in RTSolution")' ) ch, TRIM(Sensor_Id)
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
+  END FUNCTION RTS_Row
+
+
+  ! Central wavelength [nm] of sensor channel ch, from the SpcCoeff data.
+  FUNCTION Channel_Wavelength( ch ) RESULT( wavelength )
+    INTEGER, INTENT(IN) :: ch
     REAL(fp) :: wavelength
-    INTEGER  :: lc, count
-    wavelength = ZERO
-    count = 0
-    DO lc = 1, ChannelInfo(1)%n_Channels
-      IF ( .NOT. ChannelInfo(1)%Process_Channel(lc) ) CYCLE
-      count = count + 1
-      IF ( count == ln ) THEN
-        wavelength = 1.0e7_fp / SC(ChannelInfo(1)%Sensor_Index)%Wavenumber(ChannelInfo(1)%Channel_Index(lc))
-        RETURN
-      END IF
-    END DO
+    INTEGER  :: lc
+    ASSOCIATE( S => SC(ChannelInfo(1)%Sensor_Index) )
+      DO lc = 1, SIZE(S%Sensor_Channel)
+        IF ( S%Sensor_Channel(lc) == ch ) THEN
+          wavelength = 1.0e7_fp / S%Wavenumber(lc)
+          RETURN
+        END IF
+      END DO
+    END ASSOCIATE
+    WRITE( Message,'("Channel ",i0," of ",a," is not in the SpcCoeff data")' ) ch, TRIM(Sensor_Id)
+    CALL Display_Message( PROGRAM_NAME, Message, FAILURE )
+    STOP 1
   END FUNCTION Channel_Wavelength
-
-
-  ! RTSolution channel index whose central wavelength is nearest, in
-  ! ln(lambda), to the target wavelength lambda_t [nm].
-  FUNCTION Nearest_RTS_Index( lambda_t ) RESULT( ln_best )
-    REAL(fp), INTENT(IN) :: lambda_t
-    INTEGER  :: ln_best
-    REAL(fp) :: dist, best
-    INTEGER  :: ln
-    ln_best = 1
-    best    = HUGE(best)
-    DO ln = 1, n_Channels
-      dist = ABS( LOG(Channel_Wavelength(ln)/lambda_t) )
-      IF ( dist < best ) THEN
-        best    = dist
-        ln_best = ln
-      END IF
-    END DO
-  END FUNCTION Nearest_RTS_Index
 
 
   ! Angstrom exponent for the state Atm + h*dc, with dc the concentration
