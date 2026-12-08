@@ -24,6 +24,7 @@
     sfc(1)%Land_Coverage     = 0.1_fp
     sfc(1)%Land_Type         = TUNDRA_SURFACE_TYPE
     sfc(1)%Land_Temperature  = 272.0_fp
+    sfc(1)%Soil_Temperature  = sfc(1)%Land_Temperature  ! Not set previously: ran at the 283 K default
     sfc(1)%Lai               = 0.17_fp
     sfc(1)%Soil_Type         = COARSE_SOIL_TYPE
     sfc(1)%Vegetation_Type   = GROUNDCOVER_VEGETATION_TYPE
