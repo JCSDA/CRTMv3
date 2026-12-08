@@ -141,8 +141,9 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   has an exactly-zero Jacobian (the forward never consumes it). This also
   corrects the `Land_Temperature` Jacobian below 80 GHz, which previously omitted
   the emissivity's skin-temperature dependence (through the LandEM `gsect0`
-  thermal ratio) and was therefore too large; it now matches finite differences.
-  Forward radiances are unchanged.
+  thermal ratio); it now matches finite differences. The corrected value is
+  much smaller, because most of the surface temperature sensitivity belongs to
+  `Soil_Temperature`; see behavior change 23. Forward radiances are unchanged.
 - **MW scene-ozone transmittance component** (`GROUP_MW_O3`, Group_Index=7)
   for microwave sensors.
 - **UV scene-NO2 transmittance component** (`GROUP_UV_NO2`, Group_Index=8,
@@ -693,6 +694,29 @@ standing adversarial audit — is in
     With the indexing fixed, the default table's ice class is read as stored,
     and those stored sets are degenerate (#394, Known issues). Use
     `CloudCoeff_MC6.nc` for ice cloud at IR, visible and UV.
+23. **`Surface_K%Land_Temperature` is much smaller for microwave land below
+    80 GHz; the remainder is in `Surface_K%Soil_Temperature`** (issue #281,
+    reported in #351). NESDIS_LandEM expresses soil emission through an
+    effective emissivity that carries the ratio B(Tsoil)/B(Tskin), so the
+    brightness temperature responds mainly to the soil temperature. Earlier
+    versions returned the emission term alone in `Land_Temperature` and zero
+    in `Soil_Temperature`. Version 3.2.0 returns the two partial derivatives
+    separately, each validated against finite differences. Measured for ATMS
+    channel 2 (31.4 GHz) over 360 cases: `Land_Temperature` 0.04 to 0.61
+    (2.4.1: 0.79 to 0.96), `Soil_Temperature` 0.27 to 0.90 (2.4.1: zero), sum
+    0.62 to 0.94. Forward radiances and emissivities are unchanged.
+    - **Action for callers.** Code that builds a single surface temperature
+      sensitivity from the water, land, ice and snow temperature columns (GSI
+      `ts`, for example) now gets the skin-only partial over land. Either
+      accept that and review any thresholds tuned to the old values, or add
+      `Surface_K%Soil_Temperature` to obtain the response to skin and soil
+      together. Keep the columns separate when soil temperature is its own
+      control variable.
+    - **Exceptions.** Where the LandEM emissivity clips at 1.0, or
+      `Soil_Temperature` is outside 100 to 350 K (LandEM then substitutes the
+      skin temperature), all of the sensitivity is in `Land_Temperature`.
+    - **Default input.** `Soil_Temperature` defaults to 283 K when the caller
+      does not set it, independent of `Land_Temperature`. Set it explicitly.
 
 ## Known issues and limitations
 
