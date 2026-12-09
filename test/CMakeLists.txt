@@ -1175,7 +1175,8 @@ unset(_COEFF_FIX)
 # guard in the MW-water surface optics (CRTM_FastemX and CRTM_PARMIO). Drives
 # both backends directly at grazing zenith angles + 325 GHz (where the reflection
 # correction extrapolates to ~1e35 without the guard) and asserts reflectivity
-# stays bounded and the guard fires. Uses the AWS coeffs (mwr_aws init loads the
+# stays bounded and the guard fires where an independent evaluation of the
+# unclamped correction says it is needed. Uses the AWS coeffs (mwr_aws init loads the
 # FASTEM and PARMIO surface coefficients). Registered only when both the AWS
 # coeffs and the PARMIO LUT are present.
 add_executable(test_Grazing_SfcOptics mains/unit/Unit_Test/test_Grazing_SfcOptics.f90)
@@ -1186,6 +1187,41 @@ if(AWS_COEFFS_PRESENT AND PARMIO_LUT_PRESENT)
 else()
   message(STATUS "test_Grazing_SfcOptics not registered (needs mwr_aws coeffs + PARMIO LUT).")
 endif()
+
+# test_MW_Water_Reflection_Convention: pins, through the model, that the MW
+# water reflection correction (FASTEM-4/5/6, and PARMIO at or above 200 GHz) is
+# evaluated at the slant surface-to-space transmittance. Part A calls the two
+# backends directly at 65 deg and pins the cosine each one uses (FASTEM: the
+# stream angle for one angle, the 60 deg cap for several; PARMIO: uncapped).
+# Part B runs CRTM_Forward in clear sky over ocean on pure V or H channels
+# (gmi_gpm for FASTEM, ici_metop-sg-b1 at 243 GHz for PARMIO) and compares the
+# applied modifier with an independent re-implementation of the regression at
+# the model's own vertical optical depth. Registered only when the ICI
+# coefficient pair and the PARMIO LUT are present in the staged fix tree.
+add_executable(test_MW_Water_Reflection_Convention mains/unit/Unit_Test/test_MW_Water_Reflection_Convention.f90)
+target_link_libraries(test_MW_Water_Reflection_Convention PRIVATE crtm)
+set(_RC_FIX "${CRTM_COEFFS_PATH}/${CRTM_COEFFS_BRANCH_PREFIX}/${CRTM_COEFFS_BRANCH}/fix")
+set(_RC_ICI_PRESENT TRUE)
+foreach(_rc_rel SpcCoeff/netCDF/ici_metop-sg-b1.SpcCoeff.nc TauCoeff/ODPS/netCDF/ici_metop-sg-b1.TauCoeff.nc)
+  get_filename_component(_rc_name "${_rc_rel}" NAME)
+  if(EXISTS "${_RC_FIX}/${_rc_rel}")
+    execute_process( COMMAND ${CMAKE_COMMAND} -E create_symlink
+                     "${_RC_FIX}/${_rc_rel}"
+                     "${CMAKE_CURRENT_BINARY_DIR}/testinput/${_rc_name}" )
+  else()
+    set(_RC_ICI_PRESENT FALSE)
+  endif()
+endforeach()
+if(_RC_ICI_PRESENT AND PARMIO_LUT_PRESENT)
+  add_test(NAME test_MW_Water_Reflection_Convention
+           COMMAND $<TARGET_FILE:test_MW_Water_Reflection_Convention>)
+else()
+  message(STATUS "test_MW_Water_Reflection_Convention not registered (needs ici_metop-sg-b1 coeffs + PARMIO LUT).")
+endif()
+unset(_RC_ICI_PRESENT)
+unset(_RC_FIX)
+unset(_rc_rel)
+unset(_rc_name)
 
 set(_PARMIO_LUT_TESTINPUT "${CMAKE_CURRENT_BINARY_DIR}/testinput/PARMIO.MWwater.EmisCoeff.nc")
 
