@@ -394,6 +394,14 @@ target_link_libraries(Unit_Fastem1_SST_Jacobian PRIVATE crtm)
 add_test(NAME test_Unit_Fastem1_SST_Jacobian
          COMMAND $<TARGET_FILE:Unit_Fastem1_SST_Jacobian>)
 
+# Nalli2 IR water emissivity (temperature-dependent, four-dimensional table):
+# Water_Temperature and Wind_Speed Jacobians vs finite differences, with the
+# tolerance scaled by the emissivity term. Baseline-independent.
+add_executable(Unit_Nalli2_IRwater_Jacobian mains/unit/Unit_Test/test_Nalli2_IRwater_Jacobian.f90)
+target_link_libraries(Unit_Nalli2_IRwater_Jacobian PRIVATE crtm)
+add_test(NAME test_Unit_Nalli2_IRwater_Jacobian
+         COMMAND $<TARGET_FILE:Unit_Nalli2_IRwater_Jacobian>)
+
 # ODPS group modernization (Tier 0): load-time validation of Group_Index and
 # the Component_ID/Absorber_ID rosters, including rejection of the
 # Zeeman-reserved indexes (the OMPS Group-4 failure mode).

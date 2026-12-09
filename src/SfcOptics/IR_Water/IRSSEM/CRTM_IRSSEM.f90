@@ -425,6 +425,7 @@ CONTAINS
     CHARACTER(ML) :: msg
     INTEGER  :: i
     REAL(fp) :: v_TL(NPTS), t_TL(NPTS)
+    REAL(fp) :: v_int_TL, t_int_TL
     REAL(fp) :: e_TL_3D(NPTS,NPTS,NPTS), e_TL_4D(NPTS,NPTS,NPTS,NPTS)
     TYPE(LPoly_Type) :: ylp_TL, xlp_TL, wlp_TL, zlp_TL
 
@@ -444,16 +445,14 @@ CONTAINS
       CALL Display_Message( ROUTINE_NAME, msg, err_stat )
       RETURN
     END IF
-    ! ...No TL if water temperature is out of bounds
-    IF (IRwaterCoeff%n_Temperature > 1 .AND. iVar%ei%t_outbound) THEN
-      Emissivity_TL = ZERO
-      RETURN
-    END IF
-    ! ...No TL if wind speed is out of bounds
-    IF ( iVar%ei%v_outbound ) THEN
-      Emissivity_TL = ZERO
-      RETURN
-    END IF
+    ! ...An out of bounds input is clamped to the table edge by the forward
+    !    model, so the emissivity has no sensitivity to that input. It keeps
+    !    its sensitivity to the other, in-bounds, input: only the clamped
+    !    perturbation is removed, not the whole emissivity perturbation.
+    t_int_TL = Water_Temperature_TL
+    IF ( IRwaterCoeff%n_Temperature > 1 .AND. iVar%ei%t_outbound ) t_int_TL = ZERO
+    v_int_TL = Wind_Speed_TL
+    IF ( iVar%ei%v_outbound ) v_int_TL = ZERO
     ! ...Initialise local TL variables
     t_TL = ZERO
     v_TL = ZERO
@@ -468,13 +467,13 @@ CONTAINS
     IF ( IRwaterCoeff%Classification_Name == "Nalli2" ) THEN
       CALL LPoly_TL( iVar%ei%t, iVar%ei%t_int,   & ! FWD Input
                      iVar%ei%zlp,                & ! FWD Input
-                     t_TL, Water_Temperature_TL, & ! TL  Input
+                     t_TL, t_int_TL,             & ! TL  Input
                      zlp_TL                      ) ! TL  Output
     END IF
     ! polynomials for wind speed
     CALL LPoly_TL( iVar%ei%v, iVar%ei%v_int, & ! FWD Input
                    iVar%ei%ylp,              & ! FWD Input
-                   v_TL, Wind_Speed_TL,      & ! TL  Input
+                   v_TL, v_int_TL,           & ! TL  Input
                    ylp_TL                    ) ! TL  Output
 
 
@@ -605,6 +604,7 @@ CONTAINS
     INTEGER  :: i
     REAL(fp) :: e_AD_3D(NPTS,NPTS,NPTS), e_AD_4D(NPTS,NPTS,NPTS,NPTS)
     REAL(fp) :: v_AD(NPTS), t_AD(NPTS)
+    REAL(fp) :: v_int_AD, t_int_AD
     TYPE(LPoly_Type) :: wlp_AD, xlp_AD, ylp_AD, zlp_AD
 
     ! Set Up
@@ -627,10 +627,11 @@ CONTAINS
       CALL Display_Message( ROUTINE_NAME, msg, err_stat )
       RETURN
     END IF
-    ! ...No AD if water temperature is out of bounds
-    IF (IRwaterCoeff%n_Temperature > 1 .AND. iVar%ei%t_outbound) RETURN
-    ! ...No AD if wind speed is out of bounds
-    IF ( iVar%ei%v_outbound ) RETURN
+    ! ...An out of bounds input is clamped to the table edge by the forward
+    !    model and receives no adjoint; the in-bounds input still does (see
+    !    the end of this function).
+    v_int_AD = ZERO
+    t_int_AD = ZERO
     ! ...Initialize local variables
     CALL Clear_LPoly(wlp_AD)
     CALL Clear_LPoly(xlp_AD)
@@ -674,7 +675,8 @@ CONTAINS
                   iVar%ei%ylp  , & ! FWD Input
                   ylp_AD       , & ! AD  Input
                   v_AD         , & ! AD  Output
-                  Wind_Speed_AD  ) ! AD  Output
+                  v_int_AD       ) ! AD  Output
+    IF ( .NOT. iVar%ei%v_outbound ) Wind_Speed_AD = Wind_Speed_AD + v_int_AD
 
     ! Compute the water temperature adjoint
     IF ( IRwaterCoeff%n_Temperature > 1 ) THEN
@@ -683,7 +685,8 @@ CONTAINS
                     iVar%ei%zlp         , & ! FWD Input
                     zlp_AD              , & ! AD  Input
                     t_AD                , & ! AD  Output
-                    Water_Temperature_AD  ) ! AD  Output
+                    t_int_AD              ) ! AD  Output
+      IF ( .NOT. iVar%ei%t_outbound ) Water_Temperature_AD = Water_Temperature_AD + t_int_AD
     END IF
 
   END FUNCTION CRTM_Compute_IRSSEM_AD
