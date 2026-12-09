@@ -393,6 +393,35 @@ observation closure, Jacobian statistics, cross-sensor validation and a
 standing adversarial audit — is in
 `test-data-release/coeff_delta_REL-3.2.0/`, indexed by its `DELTAS.md`.
 
+- **`Nalli2.IRwater.EmisCoeff.nc` is an opt-in alternative to the default
+  infrared sea surface emissivity table (#351).** Select it with
+  `CRTM_Init(IRwaterCoeff_File='Nalli2.IRwater.EmisCoeff.nc')`. The default
+  remains `Nalli.IRwater.EmisCoeff.nc`.
+  - **What differs.** Nalli2 adds a water temperature dimension (19 nodes,
+    270 to 306 K) on a coarser grid (17 angles, 240 frequencies, 9 wind
+    speeds, against 76, 2223 and 11). The default table has one temperature
+    node and agrees with Nalli2 near 300 K. In the 800 to 900 cm-1 window at
+    271.5 K, Nalli2 emissivity is lower by 0.004 at nadir, 0.005 to 0.007 at
+    45 degrees and 0.010 to 0.012 at 58 degrees.
+  - **Size in brightness temperature** (IASI Metop-B, ECMWF profile set,
+    Nalli2 minus Nalli): -0.18 K in the window for sea surface temperatures
+    of 271.5 to 280 K, and a mean within 0.01 K above 290 K. Bias corrections
+    trained with one table do not carry over to the other.
+  - **Verification.** `test_Unit_Nalli2_IRwater_Jacobian` checks the
+    K-matrix `Water_Temperature` and `Wind_Speed` Jacobians against finite
+    differences inside and outside the table range, and the tangent-linear
+    model against the K-matrix. No comparison with observations has been
+    made.
+  - **Jacobian fix outside the table range.** The forward model clamps an
+    out-of-range water temperature (below 270 K or above 306 K) or wind
+    speed (above 20 m/s) to the table edge. The tangent-linear, adjoint and
+    K-matrix models used to drop the whole emissivity derivative in that
+    case, so the `Wind_Speed` Jacobian was zero whenever the water
+    temperature was out of range, and the emissivity contribution to the
+    `Water_Temperature` Jacobian (of order 1% of it) was missing whenever
+    the wind speed was. Now only the clamped input loses its derivative.
+    Results with the default table are unchanged.
+
 ## Breaking and behavior changes
 
 1. **RTSolution file formats changed incompatibly.** The netCDF reader
