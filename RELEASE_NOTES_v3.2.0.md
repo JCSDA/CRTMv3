@@ -1,6 +1,8 @@
 # CRTM v3.2.0 Release Notes
 
-**Status:** release candidate. The library code is frozen and the coefficient
+**Status:** release candidate. `v3.2.0-rc1` was tagged 2026-08-06; fixes found
+during partner testing have landed on the staging branch since then and are
+described below, so these notes are ahead of the rc1 tag. The coefficient
 tarball is **rolled, verified and published**; it remains subject to re-rolls
 until the evaluation period closes (the pinned md5 in
 `Get_CRTM_Binary_Files.sh` / `test/CMakeLists.txt` is authoritative). Note:
