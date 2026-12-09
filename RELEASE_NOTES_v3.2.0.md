@@ -1,6 +1,8 @@
 # CRTM v3.2.0 Release Notes
 
-**Status:** release candidate. The library code is frozen and the coefficient
+**Status:** release candidate. `v3.2.0-rc1` was tagged 2026-08-06; fixes found
+during partner testing have landed on the staging branch since then and are
+described below, so these notes are ahead of the rc1 tag. The coefficient
 tarball is **rolled, verified and published**; it remains subject to re-rolls
 until the evaluation period closes (the pinned md5 in
 `Get_CRTM_Binary_Files.sh` / `test/CMakeLists.txt` is authoritative). Note:
@@ -134,7 +136,7 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   both atmospheric and surface control variables including wind direction.
   **This path has not been validated against an external model; see the known
   issues before using U or V quantitatively.**
-- **Analytic MW-land surface Jacobians** (issue #281) — the NESDIS_LandEM
+- **Analytic MW-land surface Jacobians** (issue #281), the NESDIS_LandEM
   microwave land path (< 80 GHz) now returns analytic TL/AD/K sensitivities for
   **every physical land-state variable**: LAI, vegetation fraction, soil
   moisture, soil temperature, and land (skin) temperature. `Canopy_Water_Content`
@@ -388,9 +390,9 @@ a counterpart.
 
 Per-sensor detail (id, platform, generation date, provenance, ACCoeff/NLTECoeff
 presence, validation status) is in `REL-3.2.0_coefficient_inventory.md`. The
-evidence behind the data-changed entries — line-by-line truth comparisons,
+evidence behind the data-changed entries, line-by-line truth comparisons,
 observation closure, Jacobian statistics, cross-sensor validation and a
-standing adversarial audit — is in
+standing adversarial audit, is in
 `test-data-release/coeff_delta_REL-3.2.0/`, indexed by its `DELTAS.md`.
 
 - **`Nalli2.IRwater.EmisCoeff.nc` is an opt-in alternative to the default
@@ -432,7 +434,7 @@ standing adversarial audit — is in
 2. **`Options%Obs_4_downward_P` removed** (compile-breaking). Migrate to
    `Options%Compute_Down_Radiance` / `Compute_Down_Radiance_Profile` and read
    `RTSolution%Down_Radiance` / `RTSolution%Downwelling_Radiance(:)`.
-3. **Coefficient wrapper I/O defaults flipped Binary → netCDF**
+3. **Coefficient wrapper I/O defaults flipped Binary to netCDF**
    (`CloudCoeff_ReadFile`/`WriteFile`/`InquireFile` and the analogous wrapper
    modules). External callers reading `.bin` files through these routines must
    now pass `netCDF=.FALSE.` explicitly.
@@ -443,14 +445,14 @@ standing adversarial audit — is in
    non-scattering shortcut applies only to Mie-TAMU tables), and its default
    DDA habit changed from IceSphere to IconCloudIce. Users of DDA-ARTS
    CloudCoeff tables with `ICE_CLOUD` in their profiles will see different
-   brightness temperatures (validated against a sub-mm sounder; tropical O−B
-   at 325 GHz moved from ~+13 K to ~−0.6 K). Default (Mie-TAMU) cloud optics
+   brightness temperatures (validated against a sub-mm sounder; tropical O-B
+   at 325 GHz moved from ~+13 K to ~-0.6 K). Default (Mie-TAMU) cloud optics
    are bit-identical under this item; the IR/VIS/UV default path changes
    through item 22.
 6. **PARMIO is presence-activated; TELSEM2 is opt-in.** Placing
    `PARMIO.MWwater.EmisCoeff.nc` in the coefficient directory switches MW
    water emissivity physics at and above 200 GHz; removing it restores FASTEM.
-   `CRTM_Init` prints an INFORMATION message when a sensor with ≥ 200 GHz
+   `CRTM_Init` prints an INFORMATION message when a sensor with >= 200 GHz
    channels initializes without the PARMIO LUT. The TELSEM2 MW-land atlas, by
    contrast, is **never** loaded unless requested (`Use_MWland_Atlas=.TRUE.`
    or an explicit `MWlandCoeff_File`); a present-but-not-requested atlas file
@@ -471,7 +473,7 @@ standing adversarial audit — is in
 7. **OpenMP threading.** `CRTM_Init` reads `OMP_NUM_THREADS` at run time; if
    it is **unset or empty, CRTM defaults to a single thread** via
    `OMP_SET_NUM_THREADS(1)`. Because that call is process-global, it also
-   affects OpenMP regions of the host application after `CRTM_Init` — export
+   affects OpenMP regions of the host application after `CRTM_Init`, export
    `OMP_NUM_THREADS` explicitly in threaded host applications (DA systems
    embedding libcrtm). The configure-time capture of `OMP_NUM_THREADS` (and
    the per-test ENVIRONMENT overrides) are gone: the environment at run time
@@ -772,7 +774,7 @@ standing adversarial audit — is in
   - In UFO, `Cloud_Model` and `CloudCoeff_File` are per obs operator, and the
     operator initializes CRTM on each call, so mixing the two in one
     application works.
-- **Sub-mm thin frozen cloud (≈ 325 GHz):** optically thin frozen-cloud
+- **Sub-mm thin frozen cloud (about 325 GHz):** optically thin frozen-cloud
   layers can produce nonphysical TBs through the adding-doubling/MOM path
   (small-τ matrix conditioning with high phase-function truncation orders).
   Affects sub-mm scattering scenes only; under investigation.
