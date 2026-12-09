@@ -117,10 +117,12 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   reflected downwelling radiation, which PARMIO also uses, was evaluated at
   the vertical surface-to-space transmittance; the regression is defined for
   the transmittance along the view path. Brightness temperatures over ocean
-  are unchanged at nadir and lower off nadir, by up to about 1 K at 50
-  degrees and 2 to 5 K at the scan edge in the cases tested. This changes
-  observation-minus-background statistics for every microwave sensor over
-  ocean; see the action notes under behavior change 24.
+  are unchanged at nadir and change off nadir, mostly downward: by up to 1.0
+  to 1.7 K near 50 degrees on two test profiles, and by up to 2 to 5 K at
+  each sensor's largest view angle over a wider synthetic scene set. This
+  changes observation-minus-background statistics for every microwave
+  sensor over ocean; see the sizes and the action notes under behavior
+  change 24.
 - **TELSEM2 MW-land emissivity atlas (new, opt-in).** Enabled by the new
   `CRTM_Init` argument `Use_MWland_Atlas=.TRUE.` (which auto-resolves the
   default-named `TELSEM2.MWland.EmisCoeff.nc` from the coefficient path) or by
@@ -788,7 +790,8 @@ standing adversarial audit, is in
       (water vapour scaled 0.3 to 1.3, winds 0 to 20 m/s, clear and with a
       liquid cloud) at each sensor's largest view angle: 2.0 to 3.4 K for the
       cross-track sounders at 58 to 65 degrees, 2.4 to 3.3 K for the conical
-      imagers, and 4.7 K for TROPICS at 65 degrees. Up to 59 degrees the
+      imagers, and 4.7 K for TROPICS at 65 degrees; at 50 degrees over the
+      same scene set, 1.4 to 2.4 K across those sensors. Up to 59 degrees the
       earlier versions are warmer in every case; beyond 60 degrees a few
       channels change the other way (to -1.0 K), where the regression is used
       outside its 0 to 60 degree range.
