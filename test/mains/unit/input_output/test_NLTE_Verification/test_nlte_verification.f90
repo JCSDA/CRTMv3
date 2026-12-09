@@ -39,12 +39,7 @@ PROGRAM test_nlte_verification
   USE CRTM_SpcCoeff,    ONLY: SC, CRTM_SpcCoeff_Load, CRTM_SpcCoeff_Destroy
   USE NLTECoeff_Define, ONLY: NLTECoeff_Associated
   USE ACCoeff_Define,   ONLY: ACCoeff_Associated
-  USE UnitTest_Define,  ONLY: UnitTest_type,     &
-                              UnitTest_Init,     &
-                              UnitTest_Setup,    &
-                              UnitTest_Assert,   &
-                              UnitTest_Report,   &
-                              UnitTest_n_Failed
+  USE UnitTest_Define,  ONLY: UnitTest_type
 
   ! Disable all implicit typing
   IMPLICIT NONE
@@ -87,8 +82,8 @@ PROGRAM test_nlte_verification
   REAL(fp), ALLOCATABLE :: bt_off_day(:,:), bt_off_night(:,:)
   REAL(fp) :: max_night, max_day_nlte, max_day_other
 
-  CALL UnitTest_Init(utest, .TRUE.)
-  CALL UnitTest_Setup(utest, 'NLTE_Verification_Test', Program_Name, .TRUE.)
+  CALL utest%Init(.TRUE.)
+  CALL utest%Setup('NLTE_Verification_Test', Program_Name, .TRUE.)
 
 
   ! ============================================================
@@ -101,14 +96,14 @@ PROGRAM test_nlte_verification
                                  netCDF    = .TRUE.,   &
                                  Quiet     = .TRUE. )
   WRITE(*,'(a)') 'ASSERT: '//IR_SENSOR//' netCDF load (sibling present) succeeds'
-  CALL UnitTest_Assert(utest, err_stat == SUCCESS)
+  CALL utest%Assert(err_stat == SUCCESS)
   WRITE(*,'(a)') 'ASSERT: NLTECoeff loaded from co-located sibling file'
-  CALL UnitTest_Assert(utest, NLTECoeff_Associated(SC(1)%NC))
+  CALL utest%Assert(NLTECoeff_Associated(SC(1)%NC))
   IF ( NLTECoeff_Associated(SC(1)%NC) ) THEN
     WRITE(*,'(a,i0)') '        n_NLTE_Channels = ', SC(1)%NC%n_NLTE_Channels
-    CALL UnitTest_Assert(utest, SC(1)%NC%n_NLTE_Channels == N_IASI616_NLTE_CHANNELS)
+    CALL utest%Assert(SC(1)%NC%n_NLTE_Channels == N_IASI616_NLTE_CHANNELS)
   ELSE
-    CALL UnitTest_Assert(utest, .FALSE.)
+    CALL utest%Assert(.FALSE.)
   END IF
   err_stat = CRTM_SpcCoeff_Destroy()
 
@@ -118,9 +113,9 @@ PROGRAM test_nlte_verification
                                  netCDF    = .TRUE.,     &
                                  Quiet     = .TRUE. )
   WRITE(*,'(a)') 'ASSERT: '//IR_SENSOR//' netCDF load (sibling absent) still succeeds'
-  CALL UnitTest_Assert(utest, err_stat == SUCCESS)
+  CALL utest%Assert(err_stat == SUCCESS)
   WRITE(*,'(a)') 'ASSERT: NLTECoeff not associated when sibling absent'
-  CALL UnitTest_Assert(utest, .NOT. NLTECoeff_Associated(SC(1)%NC))
+  CALL utest%Assert(.NOT. NLTECoeff_Associated(SC(1)%NC))
   err_stat = CRTM_SpcCoeff_Destroy()
 
   ! MW sensor: same contract for the ACCoeff sibling
@@ -129,7 +124,7 @@ PROGRAM test_nlte_verification
                                  netCDF    = .TRUE.,   &
                                  Quiet     = .TRUE. )
   WRITE(*,'(a)') 'ASSERT: '//MW_SENSOR//' ACCoeff loaded from co-located sibling file'
-  CALL UnitTest_Assert(utest, err_stat == SUCCESS .AND. ACCoeff_Associated(SC(1)%AC))
+  CALL utest%Assert(err_stat == SUCCESS .AND. ACCoeff_Associated(SC(1)%AC))
   err_stat = CRTM_SpcCoeff_Destroy()
 
   err_stat = CRTM_SpcCoeff_Load( (/MW_SENSOR/), &
@@ -137,7 +132,7 @@ PROGRAM test_nlte_verification
                                  netCDF    = .TRUE.,     &
                                  Quiet     = .TRUE. )
   WRITE(*,'(a)') 'ASSERT: '//MW_SENSOR//' ACCoeff not associated when sibling absent'
-  CALL UnitTest_Assert(utest, err_stat == SUCCESS .AND. .NOT. ACCoeff_Associated(SC(1)%AC))
+  CALL utest%Assert(err_stat == SUCCESS .AND. .NOT. ACCoeff_Associated(SC(1)%AC))
   err_stat = CRTM_SpcCoeff_Destroy()
 
 
@@ -156,17 +151,17 @@ PROGRAM test_nlte_verification
 
   CALL Run_Forward( PATH_SIB,   bt_on_day,  bt_on_night,  nlte_loaded )
   WRITE(*,'(a)') 'ASSERT: NLTECoeff associated after CRTM_Init (sibling present)'
-  CALL UnitTest_Assert(utest, nlte_loaded)
+  CALL utest%Assert(nlte_loaded)
 
   CALL Run_Forward( PATH_NOSIB, bt_off_day, bt_off_night, nlte_loaded )
   WRITE(*,'(a)') 'ASSERT: NLTECoeff not associated after CRTM_Init (sibling absent)'
-  CALL UnitTest_Assert(utest, .NOT. nlte_loaded)
+  CALL utest%Assert(.NOT. nlte_loaded)
 
   IF ( .NOT. ALLOCATED(nlte_mask) ) THEN
     CALL Display_Message( Program_Name, &
       'NLTE channel mask never built -- sibling load is broken; '// &
       'skipping BT comparison', FAILURE )
-    CALL UnitTest_Assert(utest, .FALSE.)
+    CALL utest%Assert(.FALSE.)
   ELSE
     max_night     = MAXVAL( ABS(bt_on_night - bt_off_night) )
     max_day_nlte  = MAXVAL( ABS(bt_on_day - bt_off_day), &
@@ -179,17 +174,17 @@ PROGRAM test_nlte_verification
     WRITE(*,'(a,es13.6,a)') 'Sibling on/off max |dBT|, day, other channels  : ', max_day_other, ' K'
 
     WRITE(*,'(a)') 'ASSERT: night-time BTs identical with and without sibling'
-    CALL UnitTest_Assert(utest, max_night < TOL_IDENTICAL)
+    CALL utest%Assert(max_night < TOL_IDENTICAL)
     WRITE(*,'(a)') 'ASSERT: daytime NLTE-channel BTs shifted by the correction'
-    CALL UnitTest_Assert(utest, max_day_nlte > NLTE_MIN_DAY_DBT)
+    CALL utest%Assert(max_day_nlte > NLTE_MIN_DAY_DBT)
     WRITE(*,'(a)') 'ASSERT: daytime non-NLTE-channel BTs unaffected'
-    CALL UnitTest_Assert(utest, max_day_other < TOL_IDENTICAL)
+    CALL utest%Assert(max_day_other < TOL_IDENTICAL)
   END IF
 
   CALL CRTM_Atmosphere_Destroy(Atm)
 
-  CALL UnitTest_Report(utest)
-  IF ( UnitTest_n_Failed(utest) > 0 ) STOP 1
+  CALL utest%Report()
+  IF ( utest%n_Failed() > 0 ) STOP 1
 
 
 CONTAINS
