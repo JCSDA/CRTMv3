@@ -32,12 +32,7 @@ PROGRAM test_aod_skip_profile
 
   ! Module usage
   USE CRTM_Module
-  USE UnitTest_Define, ONLY: UnitTest_type,     &
-                             UnitTest_Init,     &
-                             UnitTest_Setup,    &
-                             UnitTest_Assert,   &
-                             UnitTest_Report,   &
-                             UnitTest_n_Failed
+  USE UnitTest_Define, ONLY: UnitTest_type
 
   ! Disable all implicit typing
   IMPLICIT NONE
@@ -71,8 +66,8 @@ PROGRAM test_aod_skip_profile
   INTEGER :: err, stat(4), n_Channels, l, m
   LOGICAL :: valid, untouched
 
-  CALL UnitTest_Init(utest, .TRUE.)
-  CALL UnitTest_Setup(utest, 'AOD_Skip_Profile_Test', Program_Name, .TRUE.)
+  CALL utest%Init(.TRUE.)
+  CALL utest%Setup('AOD_Skip_Profile_Test', Program_Name, .TRUE.)
 
   err = CRTM_Init( (/SENSOR_ID/), ChannelInfo, File_Path=COEFFICIENTS_PATH, Quiet=.TRUE. )
   IF ( err /= SUCCESS ) THEN
@@ -130,32 +125,32 @@ PROGRAM test_aod_skip_profile
 
   WRITE(*,'(/a)') 'ASSERT: the flagged profile has invalid input'
   valid = CRTM_Atmosphere_IsValid( Atm(SKIPPED) )
-  CALL UnitTest_Assert(utest, .NOT. valid)
+  CALL utest%Assert(.NOT. valid)
 
   CALL Run_All_AOD( stat, out_fwd, out_tl, out_ad, out_k )
 
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD returns SUCCESS'
-  CALL UnitTest_Assert(utest, stat(1) == SUCCESS)
+  CALL utest%Assert(stat(1) == SUCCESS)
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_TL returns SUCCESS'
-  CALL UnitTest_Assert(utest, stat(2) == SUCCESS)
+  CALL utest%Assert(stat(2) == SUCCESS)
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_AD returns SUCCESS'
-  CALL UnitTest_Assert(utest, stat(3) == SUCCESS)
+  CALL utest%Assert(stat(3) == SUCCESS)
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_K returns SUCCESS'
-  CALL UnitTest_Assert(utest, stat(4) == SUCCESS)
+  CALL utest%Assert(stat(4) == SUCCESS)
 
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD unflagged profiles identical to reference'
-  CALL UnitTest_Assert(utest, ALL(out_fwd(:,:,1) == ref_fwd(:,:,1)) .AND. ALL(out_fwd(:,:,3) == ref_fwd(:,:,3)))
+  CALL utest%Assert(ALL(out_fwd(:,:,1) == ref_fwd(:,:,1)) .AND. ALL(out_fwd(:,:,3) == ref_fwd(:,:,3)))
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_TL unflagged profiles identical to reference'
-  CALL UnitTest_Assert(utest, ALL(out_tl(:,:,1) == ref_tl(:,:,1)) .AND. ALL(out_tl(:,:,3) == ref_tl(:,:,3)))
+  CALL utest%Assert(ALL(out_tl(:,:,1) == ref_tl(:,:,1)) .AND. ALL(out_tl(:,:,3) == ref_tl(:,:,3)))
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_AD unflagged profiles identical to reference'
-  CALL UnitTest_Assert(utest, ALL(out_ad(:,:,1) == ref_ad(:,:,1)) .AND. ALL(out_ad(:,:,3) == ref_ad(:,:,3)))
+  CALL utest%Assert(ALL(out_ad(:,:,1) == ref_ad(:,:,1)) .AND. ALL(out_ad(:,:,3) == ref_ad(:,:,3)))
   WRITE(*,'(/a)') 'ASSERT: CRTM_AOD_K unflagged profiles identical to reference'
-  CALL UnitTest_Assert(utest, ALL(out_k(:,:,:,1) == ref_k(:,:,:,1)) .AND. ALL(out_k(:,:,:,3) == ref_k(:,:,:,3)))
+  CALL utest%Assert(ALL(out_k(:,:,:,1) == ref_k(:,:,:,1)) .AND. ALL(out_k(:,:,:,3) == ref_k(:,:,:,3)))
 
   WRITE(*,'(/a)') 'ASSERT: skipped profile outputs left as the caller set them'
   untouched = ALL(out_fwd(:,:,SKIPPED) == SENTINEL) .AND. ALL(out_tl(:,:,SKIPPED) == SENTINEL) .AND. &
               ALL(out_ad(:,:,SKIPPED)  == SENTINEL) .AND. ALL(out_k(:,:,:,SKIPPED) == SENTINEL)
-  CALL UnitTest_Assert(utest, untouched)
+  CALL utest%Assert(untouched)
 
 
   ! 3. Clean up and report
@@ -167,8 +162,8 @@ PROGRAM test_aod_skip_profile
   CALL CRTM_Atmosphere_Destroy( Atm_AD )
   CALL CRTM_Atmosphere_Destroy( Atm_K )
 
-  CALL UnitTest_Report(utest)
-  IF ( UnitTest_n_Failed(utest) > 0 ) STOP 1
+  CALL utest%Report()
+  IF ( utest%n_Failed() > 0 ) STOP 1
 
 CONTAINS
 
