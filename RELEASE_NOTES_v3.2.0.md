@@ -332,6 +332,11 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   non-convergence was not traced and it was not proven that the v3.1.4 call
   never terminates.
 
+- **`Options%Skip_Profile` honored by the AOD TL/AD/K** (#372, #387).
+  `CRTM_AOD_TL`, `CRTM_AOD_AD` and `CRTM_AOD_K` now skip flagged profiles as
+  `CRTM_AOD` already did. Before, a flagged profile with invalid input made
+  the whole call return FAILURE. This is the v3.1.6 fix; it was missing from
+  `v3.2.0-rc1`. Guarded by `test_AOD_Skip_Profile`.
 - **Runtime OpenMP control.** `OMP_NUM_THREADS` is honored at run time (no
   longer captured at configure time).
 - **Expanded self-checking test coverage.** New baseline-independent checks
