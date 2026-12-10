@@ -110,7 +110,19 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   (AWS, TROPICS class). When `PARMIO.MWwater.EmisCoeff.nc` is present
   (`CRTM_Init` auto-loads it; it ships in the fix tarball), MW-water channels
   at or above 200 GHz route to PARMIO; below 200 GHz (every legacy sensor)
-  the FASTEM path is byte-identical to v3.1.x.
+  the FASTEM path is still used. Its results differ from v3.1.x in one
+  respect, the reflection-correction fix in the next item.
+- **Microwave ocean reflection correction now uses the slant-path
+  transmittance** (#388; behavior change 24). The FASTEM-4/5/6 correction for
+  reflected downwelling radiation, which PARMIO also uses, was evaluated at
+  the vertical surface-to-space transmittance; the regression is defined for
+  the transmittance along the view path. Brightness temperatures over ocean
+  are unchanged at nadir and change off nadir, mostly downward: by up to 1.0
+  to 1.7 K near 50 degrees on two test profiles, and by up to 2 to 5 K at
+  each sensor's largest view angle over a wider synthetic scene set. This
+  changes observation-minus-background statistics for every microwave
+  sensor over ocean; see the sizes and the action notes under behavior
+  change 24.
 - **TELSEM2 MW-land emissivity atlas (new, opt-in).** Enabled by the new
   `CRTM_Init` argument `Use_MWland_Atlas=.TRUE.` (which auto-resolves the
   default-named `TELSEM2.MWland.EmisCoeff.nc` from the coefficient path) or by
@@ -753,6 +765,64 @@ standing adversarial audit, is in
       skin temperature), all of the sensitivity is in `Land_Temperature`.
     - **Default input.** `Soil_Temperature` defaults to 283 K when the caller
       does not set it, independent of `Land_Temperature`. Set it explicitly.
+
+24. **Microwave ocean brightness temperatures change off nadir: the reflection
+    correction is evaluated at the slant-path transmittance** (#388, #389).
+    `Reflection_Correction`, the FASTEM-4/5/6 regression for reflected
+    downwelling radiation over a rough sea (PARMIO calls it too, at or above
+    200 GHz), now converts the vertical surface-to-space transmittance it
+    receives to the slant value at the angle where it evaluates the
+    regression, `T_s = T_v**(1/cos_z)`. The regression is defined for the
+    transmittance at the view angle (Deblonde 2000, Eq. A.5 to A.9), and RTTOV
+    passes that value. Earlier versions passed the vertical value. For the
+    FASTEM-5/6 coefficients the slant convention is inferred from their
+    provenance (they are bit-identical to RTTOV's, which are used with the
+    slant value); no record of the fit itself survives.
+    - **Scope.** Microwave over water only: FASTEM, and PARMIO at or above 200
+      GHz. Land, snow, ice, infrared and visible are unaffected. Nadir is
+      unchanged. `Surface_Reflectivity` changes; `Surface_Emissivity` does
+      not. The tangent-linear, adjoint and K-matrix carry the matching chain
+      factor.
+    - **Size.** Version 3.1.x minus 3.2.0, two test profiles over ocean at 7
+      m/s: up to 0.29 K for ATMS at 30 degrees, 1.02 K for ATMS at 50 degrees,
+      0.96 K for AMSU-A at 50 degrees, 1.56 K for GMI (52.8 degrees) and 1.71
+      K for SSMIS (53.1 degrees). Largest values over a synthetic scene set
+      (water vapour scaled 0.3 to 1.3, winds 0 to 20 m/s, clear and with a
+      liquid cloud) at each sensor's largest view angle: 2.0 to 3.4 K for the
+      cross-track sounders at 58 to 65 degrees, 2.4 to 3.3 K for the conical
+      imagers, and 4.7 K for TROPICS at 65 degrees; at 50 degrees over the
+      same scene set, 1.4 to 2.4 K across those sensors. Up to 59 degrees the
+      earlier versions are warmer in every case; beyond 60 degrees a few
+      channels change the other way (to -1.0 K), where the regression is used
+      outside its 0 to 60 degree range.
+    - **Against RTTOV.** With matched surface settings (FASTEM-6) on ATMS for
+      the two test profiles, the growth of CRTM minus RTTOV 14 from nadir to
+      50 degrees falls from between -0.13 and +1.08 K to between -0.23 and
+      +0.25 K. This shows that CRTM now follows the same convention as RTTOV,
+      which uses the same coefficients. No comparison with observations has
+      been made.
+    - **Action for callers.** Bias-correction coefficients trained with an
+      earlier version do not carry over for microwave sensors over ocean. The
+      change is zero at nadir and largest at the scan edge or at conical view
+      angles, so scan-angle and view-angle dependent predictors are the most
+      affected; re-spin them. Quality-control populations can shift until
+      then: in the UFO test set one AMSR2 check passed 4.1 percent fewer
+      observations with unchanged bias coefficients. Stored references for
+      microwave H(x) over ocean (GSI, UFO) need regenerating.
+    - **Floor.** The existing lower bound on the transmittance (about 2e-9)
+      now applies to the slant value, and the transmittance derivative is
+      zero below it, so the forward, tangent-linear and adjoint models agree
+      there. For FASTEM only opaque channels reach it. For PARMIO at
+      multi-stream quadrature angles near grazing it is reached at moderate
+      opacity (vertical transmittance below 0.10 at 83.5 degrees, 0.25 at 86
+      degrees).
+    - **Tests.** `test_Reflection_Correction_Slant` checks the routine
+      (forward, tangent-linear against finite differences, adjoint against
+      tangent-linear, the floor). `test_MW_Water_Reflection_Convention` pins
+      the convention through the model: the cosine each backend uses,
+      including the 60 degree cap FASTEM applies for multi-stream calls, and
+      the transmittance `CRTM_Forward` passes, against an independent
+      re-implementation of the regression.
 
 ## Known issues and limitations
 
