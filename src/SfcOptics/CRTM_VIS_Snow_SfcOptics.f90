@@ -18,7 +18,7 @@ MODULE CRTM_VIS_Snow_SfcOptics
   ! -----------------
   ! Module use
   USE Type_Kinds               , ONLY: fp
-  USE Message_Handler          , ONLY: SUCCESS, FAILURE, Display_Message
+  USE Message_Handler          , ONLY: SUCCESS, FAILURE, WARNING, Display_Message
   USE Spectral_Units_Conversion, ONLY: Inverse_cm_to_Micron
   USE CRTM_Parameters          , ONLY: ZERO, ONE, MAX_N_ANGLES
   USE CRTM_SpcCoeff            , ONLY: SC
@@ -34,7 +34,8 @@ MODULE CRTM_VIS_Snow_SfcOptics
   USE CRTM_VISsnowRF           , ONLY: VISsnowVar_type => iVar_type, &
                                        CRTM_Compute_VISsnowRF, &
                                        CRTM_Compute_VISsnowRF_TL, &
-                                       CRTM_Compute_VISsnowRF_AD
+                                       CRTM_Compute_VISsnowRF_AD, &
+                                       CRTM_VISsnowRF_Clamped_Axes
 
   ! Disable implicit typing
   IMPLICIT NONE
@@ -58,6 +59,18 @@ MODULE CRTM_VIS_Snow_SfcOptics
   ! -----------------
   ! Message string length
   INTEGER, PARAMETER :: ML = 256
+
+  ! One-time warning when a SNICAR lookup clamps the snow state to the table
+  ! edge (same pattern as the PARMIO clamp warning in CRTM_MW_Water_SfcOptics).
+  ! The table covers grain size 30 to 2000 um, depth 20 to 1000 mm and
+  ! density 100 to 500 kg/m^3, which real scenes exceed (snowpacks deeper
+  ! than 1 m), and a density left in the pre-v3.2.0 g/cm^3 unit lands far
+  ! below the table. The interpolation clamps such inputs, which is
+  ! otherwise silent. Latched, because this runs for every channel of every
+  ! profile; only the first clamp in the process is reported. The angle
+  ! axis is not checked: the RT quadrature angles routinely exceed the
+  ! table's 75 degrees.
+  LOGICAL, SAVE :: VISsnowRF_Clamp_Warn_Pending = .TRUE.
 
 
   ! --------------------------------------
@@ -176,6 +189,7 @@ CONTAINS
     CHARACTER(*), PARAMETER :: ROUTINE_NAME = 'Compute_VIS_Snow_SfcOptics'
     ! Local variables
     CHARACTER(ML) :: msg
+    CHARACTER(512) :: Clamped_Axes
     INTEGER  :: j, nZ
     REAL(fp) :: frequency, emissivity
     LOGICAL  :: isSEcategory, isVISsnowC
@@ -227,6 +241,21 @@ CONTAINS
       IF ( err_stat /= SUCCESS ) THEN
         msg = 'Error occurred in CRTM_Compute_VISsnowRF()'
         CALL Display_Message( ROUTINE_NAME, msg, err_stat ); RETURN
+      END IF
+
+      ! Report the first clamp of the snow state to the table edge
+      IF ( VISsnowRF_Clamp_Warn_Pending ) THEN
+        Clamped_Axes = CRTM_VISsnowRF_Clamped_Axes( &
+                         VISsnowC, iVar%vissnowvar, &
+                         Surface%Snow_Grain_Size, Surface%Snow_Depth, Surface%Snow_Density )
+        IF ( LEN_TRIM(Clamped_Axes) > 0 ) THEN
+          VISsnowRF_Clamp_Warn_Pending = .FALSE.
+          CALL Display_Message( ROUTINE_NAME, &
+            'SNICAR lookup clamped to the table edge on: '//TRIM(Clamped_Axes)//&
+            '. Reflectance there is evaluated at the table edge, not at the '//&
+            'requested value, and the Jacobian with respect to a clamped input '//&
+            'is zero. Only the first occurrence is reported.', WARNING )
+        END IF
       END IF
       
       DO j = 1, SfcOptics%n_Angles

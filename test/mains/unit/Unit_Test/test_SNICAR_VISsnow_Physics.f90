@@ -250,9 +250,10 @@ PROGRAM test_SNICAR_VISsnow_Physics
 
   ! ---------------------------------------------------------------------
   ! Test 8. Out-of-LUT inputs must not produce garbage. The forward path
-  ! applies no bounds guard (only TL and AD do, and only for grain, depth and
-  ! density), so this pins the behaviour that actually ships rather than the
-  ! behaviour one might assume.
+  ! clamps grain size, depth and density to the table edge and reports the
+  ! first clamp in the process with a one-time WARNING (CTest
+  ! test_SNICAR_VISsnow_ClampWarning checks that message); the call still
+  ! returns SUCCESS. The TL and AD zero the derivative of a clamped input.
   ! ---------------------------------------------------------------------
   CALL Run_Scene( grain_size=5000.0_fp, depth=2000.0_fp, density=600.0_fp, &
                   solar_zenith=85.0_fp, refl=refl_a )

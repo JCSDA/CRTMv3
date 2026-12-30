@@ -904,8 +904,8 @@ add_test(NAME test_VectorRT_Unsupported
 # covers illumination geometry only; the solar zenith never reaches the LUT's
 # angle dimension, a known defect), that the
 # SWIR decrease with coarsening grain is monotonic, that out-of-LUT snow states
-# stay finite and bounded (the forward path applies no bounds guard; only TL and
-# AD do), and that an unrecognised filename prefix is rejected rather than
+# stay finite and bounded (the forward path clamps them to the table edge with a
+# one-time warning), and that an unrecognised filename prefix is rejected rather than
 # silently falling back. Doubles as the worked example of how to select the
 # table, since selection is by filename prefix and there is no scheme argument.
 add_executable(test_SNICAR_VISsnow_Physics mains/unit/Unit_Test/test_SNICAR_VISsnow_Physics.f90)
@@ -934,6 +934,15 @@ endforeach()
 if(_SNICAR_PRESENT)
   add_test(NAME test_SNICAR_VISsnow_Physics
            COMMAND $<TARGET_FILE:test_SNICAR_VISsnow_Physics>)
+  # The one-time clamp warning: the physics test's out-of-LUT scene (Test 8)
+  # clamps all three snow inputs, so the warning must name all three, with
+  # the requested values, and appear only once. PASS_REGULAR_EXPRESSION
+  # replaces the exit-code check, so any FAILED check also fails this test.
+  add_test(NAME test_SNICAR_VISsnow_ClampWarning
+           COMMAND $<TARGET_FILE:test_SNICAR_VISsnow_Physics>)
+  set_tests_properties(test_SNICAR_VISsnow_ClampWarning PROPERTIES
+    PASS_REGULAR_EXPRESSION "WARNING\\) : SNICAR lookup clamped to the table edge on: Snow_Grain_Size = 5000[^;]*; Snow_Depth = 2000[^;]*; Snow_Density = 600"
+    FAIL_REGULAR_EXPRESSION "FAILED:;FAIL: SNICAR;table edge on:.*table edge on:")
 else()
   message(STATUS "test_SNICAR_VISsnow_Physics not registered (needs the SNICAR and NPOESS VISsnow tables and the v.viirs-m_n21 pair in the fix tree).")
 endif()

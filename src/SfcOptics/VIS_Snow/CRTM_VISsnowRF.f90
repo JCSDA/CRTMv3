@@ -59,6 +59,7 @@ MODULE CRTM_VISsnowRF
   PUBLIC :: CRTM_Compute_VISsnowRF
   PUBLIC :: CRTM_Compute_VISsnowRF_TL
   PUBLIC :: CRTM_Compute_VISsnowRF_AD
+  PUBLIC :: CRTM_VISsnowRF_Clamped_Axes
 
 
   ! -----------------
@@ -697,6 +698,84 @@ CONTAINS
     IF ( .NOT. iVar%ei%rho_outbound ) Snow_Density_AD = Snow_Density_AD + rho_int_AD
 
   END FUNCTION CRTM_Compute_VISsnowRF_AD
+
+
+!--------------------------------------------------------------------------------
+!:sdoc+:
+!
+! NAME:
+!       CRTM_VISsnowRF_Clamped_Axes
+!
+! PURPOSE:
+!       Function to report which snow-state inputs of the last forward call
+!       (CRTM_Compute_VISsnowRF) were outside the table and clamped to its
+!       edge. Only the snow state (grain size, depth, density) is reported;
+!       the angle and frequency axes are not.
+!
+! CALLING SEQUENCE:
+!       axes = CRTM_VISsnowRF_Clamped_Axes( VISsnowCoeff   , &
+!                                           iVar           , &
+!                                           Snow_Grain_Size, &
+!                                           Snow_Depth     , &
+!                                           Snow_Density     )
+!
+! INPUTS:
+!       VISsnowCoeff:     The table used in the forward call (for its range).
+!       iVar:             Internal variables from that forward call.
+!       Snow_Grain_Size,
+!       Snow_Depth,
+!       Snow_Density:     The values passed to that forward call (um, mm,
+!                         kg/m^3), reported as requested since iVar holds
+!                         the clamped values.
+!
+! FUNCTION RESULT:
+!       axes:             Blank if nothing was clamped; otherwise one entry
+!                         per clamped input, e.g.
+!                         "Snow_Depth = 2000 mm (table 20 to 1000 mm)".
+!
+!:sdoc-:
+!--------------------------------------------------------------------------------
+
+  FUNCTION CRTM_VISsnowRF_Clamped_Axes( &
+    VISsnowCoeff   , &  ! Input
+    iVar           , &  ! Input
+    Snow_Grain_Size, &  ! Input
+    Snow_Depth     , &  ! Input
+    Snow_Density   ) &  ! Input
+  RESULT( axes )
+    ! Arguments
+    TYPE(VISsnowCoeff_type), INTENT(IN) :: VISsnowCoeff
+    TYPE(iVar_type)        , INTENT(IN) :: iVar
+    REAL(fp)               , INTENT(IN) :: Snow_Grain_Size
+    REAL(fp)               , INTENT(IN) :: Snow_Depth
+    REAL(fp)               , INTENT(IN) :: Snow_Density
+    ! Function result
+    CHARACTER(512) :: axes
+
+    axes = ''
+    IF ( iVar%ei%r_outbound ) &
+      CALL Add( 'Snow_Grain_Size', Snow_Grain_Size, VISsnowCoeff%Grain_Size, 'um' )
+    IF ( iVar%ei%d_outbound ) &
+      CALL Add( 'Snow_Depth', Snow_Depth, VISsnowCoeff%Depth, 'mm' )
+    IF ( iVar%ei%rho_outbound ) &
+      CALL Add( 'Snow_Density', Snow_Density, VISsnowCoeff%Density, 'kg/m^3' )
+
+  CONTAINS
+
+    SUBROUTINE Add( name, value, axis, units )
+      CHARACTER(*), INTENT(IN) :: name, units
+      REAL(fp)    , INTENT(IN) :: value, axis(:)
+      CHARACTER(160) :: entry
+      WRITE( entry,'(a," = ",g0.5,1x,a," (table ",g0.5," to ",g0.5,1x,a,")")' ) &
+             name, value, units, axis(1), axis(SIZE(axis)), units
+      IF ( LEN_TRIM(axes) > 0 ) THEN
+        axes = TRIM(axes)//'; '//TRIM(entry)
+      ELSE
+        axes = TRIM(entry)
+      END IF
+    END SUBROUTINE Add
+
+  END FUNCTION CRTM_VISsnowRF_Clamped_Axes
 
 
 !################################################################################

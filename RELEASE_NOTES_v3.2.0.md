@@ -238,10 +238,14 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   verified. Two known limitations remain: the table's angle dimension is
   labelled "Solar Zenith Angle" in the file but is interpolated at the RT
   view/quadrature angles, so the solar zenith angle never reaches the table;
-  and the forward path applies no bounds warning, so a snow state outside the
-  table is silently clamped to the table edge. The tangent-linear and adjoint
-  follow the clamp per input: an out-of-range grain size, depth or density
-  gets a zero derivative, and the in-range inputs keep theirs.
+  and a snow state outside the table is clamped to the table edge rather
+  than extrapolated. The first such clamp in a process prints one WARNING
+  naming the clamped inputs, the requested values and the table range
+  (grain size 30 to 2000 um, depth 20 to 1000 mm, density 100 to 500
+  kg/m^3); later clamps are not reported, following the PARMIO clamp
+  warning, and the call still returns SUCCESS. The tangent-linear and
+  adjoint follow the clamp per input: an out-of-range grain size, depth or
+  density gets a zero derivative, and the in-range inputs keep theirs.
   The table's axes use the `CRTM_Surface_type` units, `Snow_Depth` in mm,
   `Snow_Density` in kg/m^3 and `Snow_Grain_Size` in microns, so no unit
   conversion is applied. This release accepts only data version 2 of the
@@ -768,7 +772,8 @@ standing adversarial audit, is in
     unchanged unless you load `SNICAR.VISsnow.EmisCoeff.nc`. If you set
     `Snow_Density` yourself, multiply your values by 1000; a value left in
     g/cm^3 (for example 0.2) is far below the table range and is clamped to
-    100 kg/m^3 without a warning. The same applies to `Snow_Density` stored in
+    100 kg/m^3; CRTM prints a one-time clamp warning for the first such
+    profile but does not stop. The same applies to `Snow_Density` stored in
     Surface data files written for earlier versions, which carry no unit
     attribute. `Snow_Depth` stays in mm and `Snow_Grain_Size` in microns;
     `Ice_Density` is unchanged (g/cm^3).
@@ -829,11 +834,12 @@ standing adversarial audit, is in
   the feature under Highlights: the table's angle dimension is labelled
   "Solar Zenith Angle" in the file but is interpolated at the RT
   view/quadrature angles (the solar zenith angle never reaches the table),
-  and the forward path clamps out-of-table snow states to the table edge
-  without a warning (the tangent-linear and adjoint zero only the clamped
-  input's derivative). Both are deferred beyond v3.2.0; the angle question is pending confirmation with the table's
-  author before either the file metadata or the surface-optics dispatch is
-  changed.
+  and the forward path clamps out-of-table snow states to the table edge,
+  reporting only the first clamp in a process with a one-time warning (the
+  tangent-linear and adjoint zero only the clamped input's derivative).
+  Both are deferred beyond v3.2.0; the angle question is pending
+  confirmation with the table's author before either the file metadata or
+  the surface-optics dispatch is changed.
 - **ODSSU netCDF supports the ODPS sub-algorithm only** (the shipped SSU
   files are ODPS-based; ODAS-based SSU coefficient files remain binary-only).
 - **Options binary I/O does not persist the new fields** (`n_Stokes` and the
