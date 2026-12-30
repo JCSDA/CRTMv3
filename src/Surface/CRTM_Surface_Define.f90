@@ -243,7 +243,7 @@ MODULE CRTM_Surface_Define
   INTEGER,  PARAMETER :: DEFAULT_SNOW_TYPE        = 1          ! First item in list
   REAL(fp), PARAMETER :: DEFAULT_SNOW_TEMPERATURE = 263.0_fp   ! K
   REAL(fp), PARAMETER :: DEFAULT_SNOW_DEPTH       = 50.0_fp    ! mm
-  REAL(fp), PARAMETER :: DEFAULT_SNOW_DENSITY     = 0.2_fp     ! g/cm^3
+  REAL(fp), PARAMETER :: DEFAULT_SNOW_DENSITY     = 200.0_fp   ! kg/m^3 (was 0.2 g/cm^3 before v3.2.0)
   REAL(fp), PARAMETER :: DEFAULT_SNOW_GRAIN_SIZE  = 2.0e3_fp   ! um (microns)
   ! ...Ice surface type data
   INTEGER,  PARAMETER :: DEFAULT_ICE_TYPE        = 1         ! First item in list

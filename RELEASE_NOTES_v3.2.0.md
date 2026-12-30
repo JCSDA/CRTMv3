@@ -238,9 +238,17 @@ shipped coefficient files is in `REL-3.2.0_coefficient_inventory.md`.
   verified. Two known limitations remain: the table's angle dimension is
   labelled "Solar Zenith Angle" in the file but is interpolated at the RT
   view/quadrature angles, so the solar zenith angle never reaches the table;
-  and the forward path applies no bounds guard, so snow states outside the
-  table extrapolate silently while the tangent-linear and adjoint return
-  exactly zero. It carries no validation package of the kind behind the ABI or
+  and the forward path applies no bounds warning, so a snow state outside the
+  table is silently clamped to the table edge. The tangent-linear and adjoint
+  follow the clamp per input: an out-of-range grain size, depth or density
+  gets a zero derivative, and the in-range inputs keep theirs.
+  The table's axes use the `CRTM_Surface_type` units, `Snow_Depth` in mm,
+  `Snow_Density` in kg/m^3 and `Snow_Grain_Size` in microns, so no unit
+  conversion is applied. This release accepts only data version 2 of the
+  table (Depth axis 20 to 1000 mm); `CRTM_Init` returns FAILURE for any
+  other version, including version 1, whose Depth axis is in m. Note that `Snow_Density` changed from g/cm^3 to
+  kg/m^3 in this release; see Breaking and behavior changes.
+  It carries no validation package of the kind behind the ABI or
   IASI-NG coefficient work. Treat it as experimental and evaluate it against
   your own cases before operational use.
 - **ODPS transmittance-algorithm modernization** (issue #343). The ODPS group
@@ -753,6 +761,29 @@ standing adversarial audit, is in
       skin temperature), all of the sensitivity is in `Land_Temperature`.
     - **Default input.** `Soil_Temperature` defaults to 283 K when the caller
       does not set it, independent of `Land_Temperature`. Set it explicitly.
+24. **`Surface%Snow_Density` is now in kg/m^3 (was g/cm^3).** The default
+    changed from 0.2 to 200.0, the same physical density. The new unit matches
+    the SNICAR visible-snow table's Density axis (100 to 500 kg/m^3), and
+    SNICAR is the only CRTM model that reads this field, so results are
+    unchanged unless you load `SNICAR.VISsnow.EmisCoeff.nc`. If you set
+    `Snow_Density` yourself, multiply your values by 1000; a value left in
+    g/cm^3 (for example 0.2) is far below the table range and is clamped to
+    100 kg/m^3 without a warning. The same applies to `Snow_Density` stored in
+    Surface data files written for earlier versions, which carry no unit
+    attribute. `Snow_Depth` stays in mm and `Snow_Grain_Size` in microns;
+    `Ice_Density` is unchanged (g/cm^3).
+25. **`SNICAR.VISsnow.EmisCoeff.nc` data version 2: Depth axis in mm (was
+    m).** The Depth axis values were multiplied by 1000 (0.02 to 1 m became
+    20 to 1000 mm) and its units attribute changed to `mm`; the reflectance
+    values and every other axis are unchanged. The file structure is the
+    same, so `Release` stays 1 and `Version` goes from 1 to 2. CRTM now
+    passes `Surface%Snow_Depth` to the table without conversion, and
+    `CRTM_VISsnowCoeff_Load` accepts only version 2 and returns FAILURE for
+    any other version: a version 1 file's m-based axis would clamp every
+    snow depth to the 1 m edge without a warning, and later versions have
+    not been checked against this code. A file without a `Version` global
+    attribute also fails to load. If you copied the version 1 file outside the
+    fix tarball, replace it.
 
 ## Known issues and limitations
 
@@ -798,9 +829,9 @@ standing adversarial audit, is in
   the feature under Highlights: the table's angle dimension is labelled
   "Solar Zenith Angle" in the file but is interpolated at the RT
   view/quadrature angles (the solar zenith angle never reaches the table),
-  and the forward path applies no LUT bounds guard while the tangent-linear
-  and adjoint return exactly zero out of bounds. Both are deferred beyond
-  v3.2.0; the angle question is pending confirmation with the table's
+  and the forward path clamps out-of-table snow states to the table edge
+  without a warning (the tangent-linear and adjoint zero only the clamped
+  input's derivative). Both are deferred beyond v3.2.0; the angle question is pending confirmation with the table's
   author before either the file metadata or the surface-optics dispatch is
   changed.
 - **ODSSU netCDF supports the ODPS sub-algorithm only** (the shipped SSU

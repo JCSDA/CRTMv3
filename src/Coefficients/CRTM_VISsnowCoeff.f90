@@ -65,6 +65,13 @@ MODULE CRTM_VISsnowCoeff
   ! -----------------
   ! Message string length
   INTEGER, PARAMETER :: ML = 512
+  ! The only SNICAR data version this CRTM release accepts. The file's
+  ! Release (structure) is checked by VISsnowCoeff_ValidRelease; the data
+  ! Version is checked here because the data content changed:
+  !   Version 1: Depth axis in m.
+  !   Version 2: Depth axis in mm, the CRTM Surface Snow_Depth unit, which
+  !              CRTM_VIS_Snow_SfcOptics passes to the table unconverted.
+  INTEGER, PARAMETER :: SNICAR_REQUIRED_VERSION = 2
 
 
   ! ------------------------------------------------
@@ -256,6 +263,13 @@ CONTAINS
                     Quiet = .NOT. noisy )
         IF ( err_stat /= SUCCESS ) THEN
           msg = 'Error reading VISsnowCoeff SNICAR file '//TRIM(VISsnowCoeff_File)//TRIM(pid_msg)
+          CALL Load_Cleanup(); RETURN
+        END IF
+        ! ...Accept only the data version this code was built against
+        IF ( VISsnowC%Version /= SNICAR_REQUIRED_VERSION ) THEN
+          WRITE( msg,'("SNICAR file ",a," is data version ",i0, &
+                     &"; this CRTM release requires version ",i0," (Depth axis in mm)",a)' ) &
+                 TRIM(VISsnowCoeff_File), VISsnowC%Version, SNICAR_REQUIRED_VERSION, TRIM(pid_msg)
           CALL Load_Cleanup(); RETURN
         END IF
       CASE DEFAULT

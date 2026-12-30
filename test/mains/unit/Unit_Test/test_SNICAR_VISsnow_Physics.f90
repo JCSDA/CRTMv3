@@ -30,12 +30,20 @@
 !
 !     Reflectance( Angle, Frequency, Grain_Size, Depth, Density )
 !       Wavelength  0.2 .. 4 micron      Grain_Size  30 .. 2000 micron
-!       Depth       0.02 .. 1 m          Density     100 .. 500 kg/m3
+!       Depth       20 .. 1000 mm        Density     100 .. 500 kg/m3
 !       Angle       0 .. 75 degree
 !
 ! so it responds to grain size, depth, and density. That difference is the
 ! whole point of the table, and it is what this test pins: under SNICAR the
 ! reflectance MUST move when the snow state moves; under NPOESS it must not.
+!
+! UNITS: the LUT axes (SNICAR data version 2) use the CRTM_Surface_type units
+! (grain size in microns, depth in mm, density in kg/m3), so Run_Scene puts
+! its arguments into the Surface structure unchanged, exactly as a user
+! would, and no conversion happens anywhere on the way to the table.
+! Version 1 tables stored Depth in m: every real depth in mm would be clamped
+! to the 1 m edge and Test 5 would see no response. CRTM_Init loads only
+! version 2 and refuses any other data version.
 !
 ! KNOWN DEFECT (not asserted away): the table's Angle coordinate is labelled
 ! "Solar Zenith Angle" in the file, but the code interpolates that dimension
@@ -84,6 +92,7 @@ PROGRAM test_SNICAR_VISsnow_Physics
   TYPE(CRTM_ChannelInfo_type)             :: ChannelInfo(1)
   TYPE(CRTM_Atmosphere_type)              :: Atm(N_PROFILES)
   TYPE(CRTM_Surface_type)                 :: Sfc(N_PROFILES)
+  TYPE(CRTM_Surface_type)                 :: Sfc_Default   ! default-initialised only
   TYPE(CRTM_Geometry_type)                :: Geo(N_PROFILES)
   TYPE(CRTM_RTSolution_type), ALLOCATABLE :: RTS(:,:)
 
@@ -110,12 +119,12 @@ PROGRAM test_SNICAR_VISsnow_Physics
             STAT=alloc_stat )
   IF ( alloc_stat /= 0 ) THEN; WRITE(*,*) 'alloc failed'; STOP 1; END IF
 
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=300.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_npoess )
   bt_npoess = bt_last
   ! NPOESS must be blind to the snow state: sweep grain size and expect nothing.
   DO ig = 1, N_GRAIN
-    CALL Run_Scene( grain_size=GRAIN(ig), depth=0.5_fp, density=300.0_fp, &
+    CALL Run_Scene( grain_size=GRAIN(ig), depth=500.0_fp, density=300.0_fp, &
                     solar_zenith=45.0_fp, refl=refl_npoess_grain(:,ig) )
   END DO
   CALL Cleanup()
@@ -124,10 +133,10 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! 2. The SNICAR path, same scene
   ! =====================================================================
   CALL Init_With( SNICAR_FILE )
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=300.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_snicar )
   DO ig = 1, N_GRAIN
-    CALL Run_Scene( grain_size=GRAIN(ig), depth=0.5_fp, density=300.0_fp, &
+    CALL Run_Scene( grain_size=GRAIN(ig), depth=500.0_fp, density=300.0_fp, &
                     solar_zenith=45.0_fp, refl=refl_grain(:,ig) )
   END DO
 
@@ -139,7 +148,7 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! ---------------------------------------------------------------------
   CALL Check( ANY( ABS(refl_snicar - refl_npoess) > SENSITIVITY_FLOOR ), &
               'SNICAR reflectance differs from the NPOESS default' )
-  WRITE(*,'(/5x,a)') 'Reflected radiance, NPOESS vs SNICAR (grain 400 um, depth 0.5 m, 45 deg):'
+  WRITE(*,'(/5x,a)') 'Reflected radiance, NPOESS vs SNICAR (grain 400 um, depth 500 mm, 45 deg):'
   DO i = 1, MIN(n_Channels,11)
     WRITE(*,'(7x,"ch",i2,"  NPOESS ",ES11.4,"   SNICAR ",ES11.4)') &
           i, refl_npoess(i), refl_snicar(i)
@@ -204,9 +213,9 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! Test 5. Depth. Thin snow lets the substrate influence the answer; deep
   ! snow approaches the semi-infinite limit.
   ! ---------------------------------------------------------------------
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.03_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=30.0_fp, density=300.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_a )
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.90_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=900.0_fp, density=300.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_b )
   CALL Check( ANY( ABS(refl_b - refl_a) > SENSITIVITY_FLOOR ), &
               'SNICAR responds to snow depth' )
@@ -214,9 +223,9 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! ---------------------------------------------------------------------
   ! Test 6. Density.
   ! ---------------------------------------------------------------------
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=150.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=150.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_a )
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=450.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=450.0_fp, &
                   solar_zenith=45.0_fp, refl=refl_b )
   CALL Check( ANY( ABS(refl_b - refl_a) > SENSITIVITY_FLOOR ), &
               'SNICAR responds to snow density' )
@@ -232,9 +241,9 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! illumination geometry alone. Do not strengthen this assertion until the
   ! angle-dimension discrepancy is settled with the table's author.
   ! ---------------------------------------------------------------------
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=300.0_fp, &
                   solar_zenith=15.0_fp, refl=refl_a )
-  CALL Run_Scene( grain_size=400.0_fp, depth=0.5_fp, density=300.0_fp, &
+  CALL Run_Scene( grain_size=400.0_fp, depth=500.0_fp, density=300.0_fp, &
                   solar_zenith=70.0_fp, refl=refl_b )
   CALL Check( ALL( refl_a > refl_b ), &
               'radiance falls as the sun drops, 15 to 70 deg (illumination only; LUT angle dim not exercised)' )
@@ -245,12 +254,27 @@ PROGRAM test_SNICAR_VISsnow_Physics
   ! density), so this pins the behaviour that actually ships rather than the
   ! behaviour one might assume.
   ! ---------------------------------------------------------------------
-  CALL Run_Scene( grain_size=5000.0_fp, depth=2.0_fp, density=600.0_fp, &
+  CALL Run_Scene( grain_size=5000.0_fp, depth=2000.0_fp, density=600.0_fp, &
                   solar_zenith=85.0_fp, refl=refl_a )
   CALL Check( ALL(refl_a == refl_a), &
               'out-of-LUT snow state does not produce NaN' )
   CALL Check( ALL(refl_a > ZERO), &
               'out-of-LUT snow state keeps radiance positive' )
+
+  ! ---------------------------------------------------------------------
+  ! Test 8b. Snow density is in kg/m3 in CRTM_Surface_type, the same unit
+  ! as the LUT Density axis (100 .. 500 kg/m3). A user who leaves the
+  ! default in place must land inside the table; the pre-v3.2.0 default of
+  ! 0.2 (g/cm3) would be clamped to the 100 kg/m3 edge.
+  ! ---------------------------------------------------------------------
+  CALL Check( Sfc_Default%Snow_Density >= 100.0_fp .AND. &
+              Sfc_Default%Snow_Density <= 500.0_fp,      &
+              'default Snow_Density is in kg/m3 and inside the LUT range' )
+  ! Same for depth: the Surface default (mm) must sit inside the LUT Depth
+  ! axis (20 .. 1000 mm), which only holds for a version 2+ table.
+  CALL Check( Sfc_Default%Snow_Depth >= 20.0_fp .AND. &
+              Sfc_Default%Snow_Depth <= 1000.0_fp,    &
+              'default Snow_Depth is in mm and inside the LUT range' )
 
   CALL Cleanup()
 
@@ -323,6 +347,8 @@ CONTAINS
   ! One forward run over a fully snow-covered scene, returning the per-channel
   ! surface reflectance. Everything except the named snow-state arguments is
   ! held fixed, so any change in the output is attributable to them.
+  ! grain_size is in microns, depth in mm, density in kg/m3: the units of
+  ! both the CRTM_Surface_type and the LUT axes.
   SUBROUTINE Run_Scene( grain_size, depth, density, solar_zenith, refl )
     REAL(fp), INTENT(IN)  :: grain_size, depth, density, solar_zenith
     REAL(fp), INTENT(OUT) :: refl(:)
@@ -350,8 +376,8 @@ CONTAINS
     Sfc(1)%Snow_Type        = 1
     Sfc(1)%Snow_Temperature = 263.0_fp
     Sfc(1)%Snow_Grain_Size  = grain_size
-    Sfc(1)%Snow_Depth       = depth
-    Sfc(1)%Snow_Density     = density
+    Sfc(1)%Snow_Depth       = depth                ! mm
+    Sfc(1)%Snow_Density     = density              ! kg/m3
 
     CALL CRTM_Geometry_SetValue( Geo(1),                          &
                                  Sensor_Zenith_Angle = 20.0_fp,   &

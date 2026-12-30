@@ -172,7 +172,7 @@ CONTAINS
 !                         ATTRIBUTES: INTENT(IN)
 !
 !         Snow_Depth:     Snow layer depth.
-!                         UNITS:      metres (m)
+!                         UNITS:      millimetres (mm)
 !                         TYPE:       REAL(fp)
 !                         DIMENSION:  Scalar
 !                         ATTRIBUTES: INTENT(IN)
@@ -376,7 +376,7 @@ CONTAINS
 !                             ATTRIBUTES: INTENT(IN)
 !
 !       Snow_Depth_TL:        Tangent-linear snow depth.
-!                             UNITS:      metres (m)
+!                             UNITS:      millimetres (mm)
 !                             TYPE:       REAL(fp)
 !                             DIMENSION:  Scalar
 !                             ATTRIBUTES: INTENT(IN)
@@ -431,6 +431,7 @@ CONTAINS
     CHARACTER(ML) :: msg
     INTEGER  :: i
     REAL(fp) :: r_TL(NPTS), d_TL(NPTS), rho_TL(NPTS)
+    REAL(fp) :: r_int_TL, d_int_TL, rho_int_TL
     REAL(fp) :: e_TL_5D(NPTS,NPTS,NPTS,NPTS,NPTS)
     TYPE(LPoly_type) :: wlp_TL, xlp_TL, ylp_TL, tlp_TL, zlp_TL
 
@@ -450,11 +451,16 @@ CONTAINS
       CALL Display_Message( ROUTINE_NAME, msg, err_stat )
       RETURN
     END IF
-    ! ...No TL if any input is out of LUT bounds
-    IF ( iVar%ei%r_outbound .OR. iVar%ei%d_outbound .OR. iVar%ei%rho_outbound ) THEN
-      Reflectance_TL = ZERO
-      RETURN
-    END IF
+    ! ...An out of bounds input is clamped to the LUT edge by the forward
+    !    model, so the reflectance has no sensitivity to that input. It keeps
+    !    its sensitivity to the other, in-bounds, inputs: only the clamped
+    !    perturbation is removed, not the whole reflectance perturbation.
+    r_int_TL = Snow_Grain_Size_TL
+    IF ( iVar%ei%r_outbound ) r_int_TL = ZERO
+    d_int_TL = Snow_Depth_TL
+    IF ( iVar%ei%d_outbound ) d_int_TL = ZERO
+    rho_int_TL = Snow_Density_TL
+    IF ( iVar%ei%rho_outbound ) rho_int_TL = ZERO
     ! ...Initialise local TL variables
     r_TL   = ZERO
     d_TL   = ZERO
@@ -470,19 +476,19 @@ CONTAINS
     ! TL interpolating polynomial for density (5th dim)
     CALL LPoly_TL( iVar%ei%rho, iVar%ei%rho_int, &
                    iVar%ei%zlp,                  &
-                   rho_TL, Snow_Density_TL,      &
+                   rho_TL, rho_int_TL,           &
                    zlp_TL                        )
 
     ! TL interpolating polynomial for depth (4th dim)
     CALL LPoly_TL( iVar%ei%d, iVar%ei%d_int, &
                    iVar%ei%tlp,              &
-                   d_TL, Snow_Depth_TL,      &
+                   d_TL, d_int_TL,           &
                    tlp_TL                    )
 
     ! TL interpolating polynomial for grain size (3rd dim)
     CALL LPoly_TL( iVar%ei%r, iVar%ei%r_int, &
                    iVar%ei%ylp,              &
-                   r_TL, Snow_Grain_Size_TL, &
+                   r_TL, r_int_TL,           &
                    ylp_TL                    )
 
 
@@ -603,6 +609,7 @@ CONTAINS
     INTEGER  :: i
     REAL(fp) :: e_AD_5D(NPTS,NPTS,NPTS,NPTS,NPTS)
     REAL(fp) :: r_AD(NPTS), d_AD(NPTS), rho_AD(NPTS)
+    REAL(fp) :: r_int_AD, d_int_AD, rho_int_AD
     TYPE(LPoly_type) :: wlp_AD, xlp_AD, ylp_AD, tlp_AD, zlp_AD
 
     ! Set up
@@ -611,6 +618,9 @@ CONTAINS
     r_AD    = ZERO
     d_AD    = ZERO
     rho_AD  = ZERO
+    r_int_AD   = ZERO
+    d_int_AD   = ZERO
+    rho_int_AD = ZERO
     ! ...Check internal variable allocation
     IF ( .NOT. Einterp_Associated( iVar%ei ) ) THEN
       err_stat = FAILURE
@@ -625,8 +635,10 @@ CONTAINS
       CALL Display_Message( ROUTINE_NAME, msg, err_stat )
       RETURN
     END IF
-    ! ...No AD if any input was out of LUT bounds during forward call
-    IF ( iVar%ei%r_outbound .OR. iVar%ei%d_outbound .OR. iVar%ei%rho_outbound ) RETURN
+    ! ...An out of bounds input is clamped to the LUT edge by the forward
+    !    model and receives no adjoint; the in-bounds inputs still do (see
+    !    the end of this function). Reflectance_AD is always consumed and
+    !    zeroed, whatever the bounds state.
     ! ...Initialise local AD polynomial structures
     CALL Clear_LPoly(wlp_AD)
     CALL Clear_LPoly(xlp_AD)
@@ -663,7 +675,8 @@ CONTAINS
                    iVar%ei%ylp  , &
                    ylp_AD       , &
                    r_AD         , &
-                   Snow_Grain_Size_AD )
+                   r_int_AD       )
+    IF ( .NOT. iVar%ei%r_outbound ) Snow_Grain_Size_AD = Snow_Grain_Size_AD + r_int_AD
 
     ! AD of depth polynomial
     CALL LPoly_AD( iVar%ei%d    , &
@@ -671,7 +684,8 @@ CONTAINS
                    iVar%ei%tlp  , &
                    tlp_AD       , &
                    d_AD         , &
-                   Snow_Depth_AD  )
+                   d_int_AD       )
+    IF ( .NOT. iVar%ei%d_outbound ) Snow_Depth_AD = Snow_Depth_AD + d_int_AD
 
     ! AD of density polynomial
     CALL LPoly_AD( iVar%ei%rho    , &
@@ -679,7 +693,8 @@ CONTAINS
                    iVar%ei%zlp    , &
                    zlp_AD         , &
                    rho_AD         , &
-                   Snow_Density_AD  )
+                   rho_int_AD       )
+    IF ( .NOT. iVar%ei%rho_outbound ) Snow_Density_AD = Snow_Density_AD + rho_int_AD
 
   END FUNCTION CRTM_Compute_VISsnowRF_AD
 

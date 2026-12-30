@@ -19,6 +19,7 @@ PROGRAM Surface_ConvertFormat
   USE Message_Handler        , ONLY: Program_Message, Display_Message, &
                                      SUCCESS, FAILURE
   USE File_Utility           , ONLY: File_Exists
+  USE Type_Kinds             , ONLY: fp
   USE CRTM_Surface_Define    , ONLY: CRTM_Surface_type, &
                                      CRTM_Surface_WriteFile
   USE CRTM_Surface_Define_old, ONLY: Sfc_type    => CRTM_Surface_type
@@ -115,7 +116,9 @@ PROGRAM Surface_ConvertFormat
     sfc(m)%Snow_Type             = sfc_old(m)%Snow_Type
     sfc(m)%Snow_Temperature      = sfc_old(m)%Snow_Temperature
     sfc(m)%Snow_Depth            = sfc_old(m)%Snow_Depth
-    sfc(m)%Snow_Density          = sfc_old(m)%Snow_Density
+    ! ...The old format stores snow density in g/cm^3; the current
+    !    CRTM_Surface_type uses kg/m^3.
+    sfc(m)%Snow_Density          = sfc_old(m)%Snow_Density * 1000.0_fp
     sfc(m)%Snow_Grain_Size       = sfc_old(m)%Snow_Grain_Size
 
     sfc(m)%Ice_Type              = sfc_old(m)%Ice_Type

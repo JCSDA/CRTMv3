@@ -214,11 +214,12 @@ CONTAINS
       END DO
     
     ELSE IF ( isVISsnowC ) THEN
+      ! The SNICAR LUT axes use the Surface structure units: no conversion.
       err_stat = CRTM_Compute_VISsnowRF( &
                   VISsnowC                      , &  ! Input
-                  Surface%Snow_Grain_Size       , &  ! Input
-                  Surface%Snow_Depth            , &  ! Input
-                  Surface%Snow_Density          , &  ! Input
+                  Surface%Snow_Grain_Size       , &  ! Input, um
+                  Surface%Snow_Depth            , &  ! Input, mm
+                  Surface%Snow_Density          , &  ! Input, kg/m^3
                   frequency                     , &  ! Input
                   SfcOptics%Angle(1:nZ)         , &  ! Input
                   iVar%vissnowvar               , &  ! Internal variable output

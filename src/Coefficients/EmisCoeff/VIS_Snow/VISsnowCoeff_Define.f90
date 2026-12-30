@@ -54,7 +54,8 @@ MODULE VISsnowCoeff_Define
   ! -----------------
   ! Current valid release and version
   INTEGER, PARAMETER :: VISsnowCOEFF_RELEASE = 1  ! This determines structure and file formats.
-  INTEGER, PARAMETER :: VISsnowCOEFF_VERSION = 1  ! This is just the default data version.
+  INTEGER, PARAMETER :: VISsnowCOEFF_VERSION = 2  ! This is just the default data version.
+                                                  ! Version 2: SNICAR Depth axis in mm (was m).
   ! Close status for write errors
   CHARACTER(*), PARAMETER :: WRITE_ERROR_STATUS = 'DELETE'
   ! Literal constants
